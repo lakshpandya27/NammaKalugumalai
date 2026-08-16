@@ -1,0 +1,15 @@
+﻿{
+  "version": 2,
+  "outputDirectory": "dist",
+  "cleanUrls": true,
+  "routes": [
+    {
+      "src": "/static/(.*)",
+      "dest": "/static/$1"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/index.html"
+    }
+  ]
+}
