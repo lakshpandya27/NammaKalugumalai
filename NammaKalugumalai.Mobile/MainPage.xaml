@@ -1,0 +1,116 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewmodels="clr-namespace:NammaKalugumalai.Mobile.ViewModels"
+             xmlns:models="clr-namespace:NammaKalugumalai.Shared;assembly=NammaKalugumalai.Shared"
+             xmlns:converters="clr-namespace:NammaKalugumalai.Mobile.Converters"
+             x:Class="NammaKalugumalai.Mobile.MainPage"
+             x:DataType="viewmodels:FeedViewModel"
+             BackgroundColor="#0f172a">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <converters:StringToBoolConverter x:Key="StringToBoolConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto, *">
+        <!-- App Header Bar -->
+        <Border Grid.Row="0" BackgroundColor="#1e1b4b" StrokeThickness="0" Padding="18, 14">
+            <Grid ColumnDefinitions="*, Auto">
+                <VerticalStackLayout Grid.Column="0">
+                    <Label Text="👑 நம்ம கழுகுமலை" FontSize="20" FontAttributes="Bold" TextColor="#c7d2fe" />
+                    <Label Text="Local Marketplace &amp; Community Feeds" FontSize="11" TextColor="#94a3b8" />
+                </VerticalStackLayout>
+                <Button Grid.Column="1" Text="🔄" BackgroundColor="#312e81" TextColor="White"
+                        CornerRadius="20" WidthRequest="40" HeightRequest="40"
+                        Command="{Binding RefreshFeedCommand}" />
+            </Grid>
+        </Border>
+
+        <!-- Feed List with Pull-to-Refresh -->
+        <RefreshView Grid.Row="1" IsRefreshing="{Binding IsLoading}" Command="{Binding RefreshFeedCommand}" RefreshColor="#6366f1">
+            <CollectionView ItemsSource="{Binding FeedPosts}" SelectionMode="None">
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="10" Padding="30">
+                        <Label Text="🛍️" FontSize="44" HorizontalOptions="Center" />
+                        <Label Text="No posts available yet" FontSize="16" FontAttributes="Bold" TextColor="#cbd5e1" HorizontalOptions="Center" />
+                        <Label Text="Pull down to refresh or check back later." FontSize="13" TextColor="#64748b" HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:PostDto">
+                        <Border Margin="14, 10" BackgroundColor="#1e293b" StrokeShape="RoundRectangle 16" StrokeThickness="1" Stroke="#334155">
+                            <VerticalStackLayout Spacing="0">
+                                
+                                <!-- Post Header -->
+                                <Grid ColumnDefinitions="*, Auto" Padding="14, 12">
+                                    <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                        <Label Text="{Binding Title}" FontSize="16" FontAttributes="Bold" TextColor="#f8fafc" />
+                                        <Label Text="{Binding TitleTamil}" FontSize="13" TextColor="#a5b4fc" 
+                                               IsVisible="{Binding TitleTamil, Converter={StaticResource StringToBoolConverter}}" />
+                                    </VerticalStackLayout>
+                                    <Border Grid.Column="1" BackgroundColor="#312e81" StrokeShape="RoundRectangle 8" Padding="8, 4">
+                                        <Label Text="{Binding Category, FallbackValue='General'}" FontSize="11" FontAttributes="Bold" TextColor="#c7d2fe" />
+                                    </Border>
+                                </Grid>
+
+                                <!-- Media Container -->
+                                <Border HeightRequest="280" BackgroundColor="#020617" StrokeThickness="0">
+                                    <Image Source="{Binding MediaUrl}" Aspect="AspectFill" HorizontalOptions="FillAndExpand" VerticalOptions="FillAndExpand" />
+                                </Border>
+
+                                <!-- Caption -->
+                                <Label Text="{Binding Caption}" Margin="14, 10, 14, 0" FontSize="13" TextColor="#94a3b8" LineBreakMode="WordWrap" />
+
+                                <!-- Tagged Market Item Box -->
+                                <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="14, 10">
+                                    <CollectionView.ItemTemplate>
+                                        <DataTemplate x:DataType="models:TaggedItemDto">
+                                            <Border BackgroundColor="#0f172a" Stroke="#4338ca" StrokeThickness="1" StrokeShape="RoundRectangle 12" Padding="12" Margin="0, 4">
+                                                <Grid RowDefinitions="Auto, Auto" ColumnDefinitions="*, Auto">
+                                                    <VerticalStackLayout Grid.Row="0" Grid.Column="0" Spacing="2">
+                                                        <Label Text="{Binding Name}" FontSize="14" FontAttributes="Bold" TextColor="#ffffff" />
+                                                        <Label Text="{Binding NameTamil}" FontSize="12" TextColor="#cbd5e1" 
+                                                               IsVisible="{Binding NameTamil, Converter={StaticResource StringToBoolConverter}}" />
+                                                    </VerticalStackLayout>
+                                                    
+                                                    <VerticalStackLayout Grid.Row="0" Grid.Column="1" HorizontalOptions="End">
+                                                        <Label Text="{Binding Price, StringFormat='{0}'}" FontSize="18" FontAttributes="Bold" TextColor="#22c55e" />
+                                                        <Label Text="{Binding OriginalPrice, StringFormat='{0}'}" FontSize="11" TextColor="#64748b" TextDecorations="Strikethrough" />
+                                                    </VerticalStackLayout>
+
+                                                    <!-- Buy & WhatsApp Order Buttons -->
+                                                    <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*, *" ColumnSpacing="8" Margin="0, 10, 0, 0">
+                                                        <Button Grid.Column="0" Text="⚡ 1-Tap UPI" BackgroundColor="#4f46e5" TextColor="White" FontAttributes="Bold" HeightRequest="38" CornerRadius="8"
+                                                                Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:FeedViewModel}}, Path=DirectUpiCommand}"
+                                                                CommandParameter="{Binding .}" />
+                                                        <Button Grid.Column="1" Text="💬 WhatsApp" BackgroundColor="#16a34a" TextColor="White" FontAttributes="Bold" HeightRequest="38" CornerRadius="8"
+                                                                Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:FeedViewModel}}, Path=WhatsAppOrderCommand}"
+                                                                CommandParameter="{Binding .}" />
+                                                    </Grid>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </CollectionView.ItemTemplate>
+                                </CollectionView>
+
+                                <!-- Social Interaction Row -->
+                                <Grid ColumnDefinitions="Auto, Auto, *" Padding="14, 6, 14, 12" ColumnSpacing="10">
+                                    <Button Grid.Column="0" Text="❤️ Like" BackgroundColor="#334155" TextColor="#f8fafc" HeightRequest="34" CornerRadius="8"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:FeedViewModel}}, Path=LikePostCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="1" Text="📤 Share" BackgroundColor="#334155" TextColor="#f8fafc" HeightRequest="34" CornerRadius="8"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:FeedViewModel}}, Path=SharePostCommand}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </RefreshView>
+    </Grid>
+</ContentPage>

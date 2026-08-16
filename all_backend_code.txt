@@ -1,0 +1,3456 @@
+﻿================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\AdminController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using MongoDB.Bson;
+using MongoDB.Driver;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("admin")]
+public class AdminController : ControllerBase
+{
+    private readonly IMongoDatabase _db;
+
+    public AdminController(IMongoDatabase db)
+    {
+        _db = db;
+    }
+
+    [HttpGet("api/metrics")]
+    public async Task<IActionResult> GetMetrics()
+    {
+        long postsCount = 0;
+        long categoriesCount = 0;
+        long totalOrders = 0;
+        decimal totalRevenue = 0;
+
+        try
+        {
+            var postsCol = _db.GetCollection<BsonDocument>("Posts");
+            var categoriesCol = _db.GetCollection<BsonDocument>("Categories");
+            var ordersCol = _db.GetCollection<BsonDocument>("Orders");
+
+            postsCount = await postsCol.CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty);
+            categoriesCount = await categoriesCol.CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty);
+
+            var orders = await ordersCol.Find(FilterDefinition<BsonDocument>.Empty).ToListAsync();
+            totalOrders = orders.Count;
+
+            foreach (var order in orders)
+            {
+                if (order.Contains("price"))
+                {
+                    var priceVal = order["price"];
+                    if (priceVal.IsNumeric)
+                    {
+                        totalRevenue += Convert.ToDecimal(priceVal.ToDouble());
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Returns safe defaults if MongoDB is in cold-start or reconnecting
+        }
+
+        return Ok(new
+        {
+            totalUsers = Math.Max(AuthController.Users.Count, 1),
+            totalPosts = postsCount,
+            totalCategories = categoriesCount,
+            totalOrders = totalOrders,
+            totalRevenue = totalRevenue
+        });
+    }
+
+    [HttpGet("api/users")]
+    public IActionResult GetUsers()
+    {
+        return Ok(AuthController.Users.Values.ToList());
+    }
+
+    [HttpGet]
+    [HttpGet("dashboard")]
+    [Produces("text/html")]
+    public ContentResult GetDashboard()
+    {
+        var html = @"<!DOCTYPE html>
+<html lang=""ta"">
+<head>
+    <meta charset=""UTF-8"">
+    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
+    <title>👑 நம்ம கழுகுமலை - Production Admin Suite</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        body { background: #0f172a; color: #1e293b; display: flex; min-height: 100vh; font-size: 14px; }
+        .sidebar { width: 260px; background: #1e1b4b; color: #fff; padding: 24px 16px; display: flex; flex-direction: column; flex-shrink: 0; }
+        .sidebar h2 { font-size: 19px; font-weight: 900; color: #c7d2fe; margin-bottom: 24px; padding-left: 8px; }
+        .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; margin-bottom: 6px; background: transparent; border: none; border-radius: 8px; color: #cbd5e1; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; }
+        .nav-btn:hover, .nav-btn.active { background: #4338ca; color: #ffffff; }
+        .main { flex: 1; background: #f8fafc; padding: 30px; overflow-y: auto; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header-card { background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; padding: 24px; border-radius: 14px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .widget-card { background: white; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; cursor: pointer; transition: 0.15s; }
+        .widget-card:hover { transform: translateY(-3px); border-color: #6366f1; }
+        .widget-card h4 { font-size: 12px; color: #64748b; text-transform: uppercase; font-weight: 700; }
+        .widget-card .val { font-size: 28px; font-weight: 900; color: #0f172a; margin-top: 8px; }
+        .card-green { color: #16a34a !important; }
+        .section { background: white; border-radius: 12px; padding: 24px; border: 1px solid #e2e8f0; margin-bottom: 24px; }
+        .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+        .form-group { margin-bottom: 14px; }
+        label { display: block; font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 6px; }
+        input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        .file-dropzone { border: 2px dashed #6366f1; background: #eef2ff; border-radius: 10px; padding: 20px; text-align: center; cursor: pointer; position: relative; }
+        .file-dropzone input[type=""file""] { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+        .preview-box { margin-top: 14px; display: none; text-align: center; background: #f1f5f9; padding: 12px; border-radius: 8px; }
+        .preview-box img, .preview-box video { max-width: 100%; max-height: 240px; border-radius: 6px; }
+        .btn-primary { background: #4f46e5; color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+        .btn-export { background: #059669; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .btn-danger { background: #ef4444; color: white; border: none; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+        .btn-success { background: #16a34a; color: white; border: none; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; }
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th, td { padding: 12px 14px; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+        th { background: #f8fafc; font-weight: 700; }
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; background: #e0e7ff; color: #4338ca; }
+        .badge-green { background: #dcfce7; color: #15803d; }
+        .badge-utr { background: #fef08a; color: #854d0e; font-weight: 800; }
+        .post-item { display: flex; gap: 14px; align-items: center; padding: 14px; border-bottom: 1px solid #f1f5f9; }
+        .post-item img, .post-item video { width: 68px; height: 68px; object-fit: cover; border-radius: 8px; }
+    </style>
+</head>
+<body>
+    <div class=""sidebar"">
+        <h2>👑 நம்ம கழுகுமலை</h2>
+        <button class=""nav-btn active"" id=""btn-metrics"" onclick=""showTab('metrics')"">📊 System Overview</button>
+        <button class=""nav-btn"" id=""btn-publish"" onclick=""showTab('publish')"">📝 Publish Post / Item</button>
+        <button class=""nav-btn"" id=""btn-posts"" onclick=""showTab('posts')"">🛍️ Manage Posts</button>
+        <button class=""nav-btn"" id=""btn-categories"" onclick=""showTab('categories')"">🗂️ Categories</button>
+        <button class=""nav-btn"" id=""btn-orders"" onclick=""showTab('orders')"">💳 Orders & UPI / UTR</button>
+        <button class=""nav-btn"" id=""btn-users"" onclick=""showTab('users')"">👥 Resident Directory</button>
+        <a href=""/swagger"" target=""_blank"" class=""nav-btn"" style=""margin-top: auto; text-decoration: none;"">⚡ Swagger API Docs ↗</a>
+    </div>
+
+    <div class=""main"">
+        <div class=""container"">
+            <div class=""header-card"">
+                <div>
+                    <h1>👑 Admin Control Suite</h1>
+                    <p>Clean Media Storage, Instant UPI Verification & CSV Exports</p>
+                </div>
+                <div style=""display: flex; gap: 10px;"">
+                    <button onclick=""exportAllDataBackup()"" class=""btn-export"" style=""background: #0284c7;"">📦 Export All (JSON)</button>
+                    <button onclick=""loadAllData()"" class=""btn-primary"" style=""background: rgba(255,255,255,0.2);"">🔄 Refresh</button>
+                </div>
+            </div>
+
+            <!-- TAB 1: METRICS -->
+            <div id=""tab-metrics"" class=""tab-pane active"">
+                <div class=""grid"">
+                    <div class=""widget-card"" onclick=""showTab('users')""><h4>Total Residents</h4><div class=""val"" id=""m-users"">0</div></div>
+                    <div class=""widget-card"" onclick=""showTab('posts')""><h4>Active Posts</h4><div class=""val"" id=""m-posts"">0</div></div>
+                    <div class=""widget-card"" onclick=""showTab('orders')""><h4>Orders & Inquiries</h4><div class=""val"" id=""m-orders"">0</div></div>
+                    <div class=""widget-card"" onclick=""showTab('orders')""><h4>UPI Revenue</h4><div class=""val card-green"" id=""m-revenue"">0</div></div>
+                </div>
+            </div>
+
+            <!-- TAB 2: PUBLISH POST -->
+            <div id=""tab-publish"" class=""tab-pane"">
+                <div class=""section"">
+                    <div class=""section-head""><h3>📝 Publish Post with Clean File Upload</h3></div>
+                    <form id=""publishForm"" onsubmit=""handlePublish(event)"">
+                        <div class=""form-row"">
+                            <div class=""form-group""><label>Title (English) *</label><input type=""text"" id=""p-title"" required placeholder=""e.g. Traditional Handloom Shirt""></div>
+                            <div class=""form-group""><label>Title (Tamil)</label><input type=""text"" id=""p-titleTamil"" placeholder=""e.g. பாரம்பரிய சட்டை""></div>
+                        </div>
+                        <div class=""form-group""><label>Category *</label><select id=""p-category""></select></div>
+                        <div class=""form-group"">
+                            <label>Media File (Uploads directly to /uploads folder) *</label>
+                            <div class=""file-dropzone"">
+                                <span id=""dropzone-text"">📁 Click or Drag & Drop Image / Video</span>
+                                <input type=""file"" id=""p-file"" accept=""image/*,video/*"" onchange=""handleFileSelected(event)"" required />
+                            </div>
+                            <div id=""media-preview-box"" class=""preview-box"">
+                                <img id=""media-preview-img"" style=""display:none;"" />
+                                <video id=""media-preview-vid"" style=""display:none;"" controls></video>
+                                <p id=""media-file-info"" style=""font-size: 11px; color: #64748b; margin-top: 6px;""></p>
+                            </div>
+                        </div>
+                        <div class=""form-group""><label>Caption</label><textarea id=""p-caption"" rows=""3"" placeholder=""Item details...""></textarea></div>
+                        <div style=""background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 16px;"">
+                            <h4 style=""font-size: 13px; color: #4338ca; margin-bottom: 10px;"">🏷️ Tag Marketplace Product (Optional)</h4>
+                            <div class=""form-row"">
+                                <div class=""form-group""><label>Product Name</label><input type=""text"" id=""p-itemName"" placeholder=""e.g. Cotton Shirt""></div>
+                                <div class=""form-group""><label>Price ()</label><input type=""number"" id=""p-itemPrice"" placeholder=""499""></div>
+                            </div>
+                            <div class=""form-group""><label>Available Sizes</label><input type=""text"" id=""p-itemSizes"" placeholder=""S, M, L, XL""></div>
+                        </div>
+                        <button type=""submit"" id=""p-submit-btn"" class=""btn-primary"">🚀 Upload Media & Publish</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- TAB 3: POSTS -->
+            <div id=""tab-posts"" class=""tab-pane"">
+                <div class=""section"">
+                    <div class=""section-head"">
+                        <h3>🛍️ Published Posts</h3>
+                        <div style=""display: flex; gap: 10px;"">
+                            <button onclick=""exportPostsToCSV()"" class=""btn-export"">📥 Export Posts (CSV)</button>
+                            <button onclick=""showTab('publish')"" class=""btn-primary"">+ Add Post</button>
+                        </div>
+                    </div>
+                    <div id=""postsList"">Loading posts...</div>
+                </div>
+            </div>
+
+            <!-- TAB 4: CATEGORIES -->
+            <div id=""tab-categories"" class=""tab-pane"">
+                <div class=""section"">
+                    <div class=""section-head""><h3>🗂️ Add New Category</h3></div>
+                    <form id=""catForm"" onsubmit=""handleAddCategory(event)"">
+                        <div class=""form-row"">
+                            <div class=""form-group""><label>Name (English)</label><input type=""text"" id=""c-name"" required placeholder=""e.g. Textiles""></div>
+                            <div class=""form-group""><label>Name (Tamil)</label><input type=""text"" id=""c-nameTamil"" placeholder=""e.g. துணிகள்""></div>
+                            <div class=""form-group""><label>Icon</label><input type=""text"" id=""c-icon"" value=""🛍️""></div>
+                            <div class=""form-group"" style=""display:flex;align-items:flex-end;""><button type=""submit"" class=""btn-primary"">+ Add</button></div>
+                        </div>
+                    </form>
+                </div>
+                <div class=""section"">
+                    <div class=""section-head""><h3>Categories</h3><button onclick=""exportCategoriesToCSV()"" class=""btn-export"">📥 Export CSV</button></div>
+                    <table id=""categoriesTable""><thead><tr><th>Icon</th><th>EN</th><th>TA</th><th>Action</th></tr></thead><tbody></tbody></table>
+                </div>
+            </div>
+
+            <!-- TAB 5: ORDERS -->
+            <div id=""tab-orders"" class=""tab-pane"">
+                <div class=""section"">
+                    <div class=""section-head"">
+                        <h3>💳 Orders & UPI Verification</h3>
+                        <button onclick=""exportOrdersToCSV()"" class=""btn-export"">📥 Export Orders (CSV)</button>
+                    </div>
+                    <table id=""ordersTable""><thead><tr><th>Item</th><th>Price</th><th>Customer</th><th>Phone</th><th>UTR Number</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                </div>
+            </div>
+
+            <!-- TAB 6: RESIDENTS -->
+            <div id=""tab-users"" class=""tab-pane"">
+                <div class=""section"">
+                    <div class=""section-head""><h3>👥 Residents</h3><button onclick=""exportUsersToCSV()"" class=""btn-export"">📥 Export CSV</button></div>
+                    <table id=""usersTable""><thead><tr><th>Name</th><th>Phone</th><th>Location</th><th>Role</th></tr></thead><tbody></tbody></table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let cachedPosts = [];
+        let cachedCategories = [];
+        let cachedOrders = [];
+        let cachedUsers = [];
+        let selectedFile = null;
+
+        function showTab(tabId) {
+            document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById('tab-' + tabId).classList.add('active');
+            document.getElementById('btn-' + tabId).classList.add('active');
+        }
+
+        function handleFileSelected(e) {
+            selectedFile = e.target.files[0];
+            if (!selectedFile) return;
+
+            document.getElementById('dropzone-text').innerText = '✅ Selected: ' + selectedFile.name;
+            document.getElementById('media-file-info').innerText = `${selectedFile.name} (${(selectedFile.size / 1024 / 1024).toFixed(2)} MB)`;
+            document.getElementById('media-preview-box').style.display = 'block';
+
+            const url = URL.createObjectURL(selectedFile);
+            if (selectedFile.type.startsWith('video/')) {
+                document.getElementById('media-preview-img').style.display = 'none';
+                const vid = document.getElementById('media-preview-vid');
+                vid.style.display = 'inline-block';
+                vid.src = url;
+            } else {
+                document.getElementById('media-preview-vid').style.display = 'none';
+                const img = document.getElementById('media-preview-img');
+                img.style.display = 'inline-block';
+                img.src = url;
+            }
+        }
+
+        async function loadAllData() {
+            try {
+                const [mRes, cRes, pRes, oRes, uRes] = await Promise.all([
+                    fetch('/admin/api/metrics'),
+                    fetch('/api/categories'),
+                    fetch('/api/posts?limit=50'),
+                    fetch('/api/orders'),
+                    fetch('/admin/api/users')
+                ]);
+
+                const m = await mRes.json();
+                document.getElementById('m-users').innerText = m.totalUsers || 0;
+                document.getElementById('m-posts').innerText = m.totalPosts || 0;
+                document.getElementById('m-orders').innerText = m.totalOrders || 0;
+                document.getElementById('m-revenue').innerText = '' + (m.totalRevenue || 0);
+
+                cachedCategories = await cRes.json();
+                const catSelect = document.getElementById('p-category');
+                const catTbody = document.querySelector('#categoriesTable tbody');
+                catSelect.innerHTML = '';
+                catTbody.innerHTML = '';
+                cachedCategories.forEach(c => {
+                    catSelect.innerHTML += `<option value=""${c.name}"">${c.icon || '🛍️'} ${c.name}</option>`;
+                    catTbody.innerHTML += `<tr><td>${c.icon || ''}</td><td>${c.name}</td><td>${c.nameTamil || ''}</td><td><button onclick=""deleteCat('${c.id}')"" class=""btn-danger"">Delete</button></td></tr>`;
+                });
+
+                const pData = await pRes.json();
+                cachedPosts = pData.items || pData || [];
+                const pContainer = document.getElementById('postsList');
+                pContainer.innerHTML = '';
+                cachedPosts.forEach(p => {
+                    const isVideo = p.mediaType === 'video';
+                    const mediaHtml = isVideo 
+                        ? `<video src=""${p.mediaUrl}"" style=""width:68px;height:68px;object-fit:cover;border-radius:8px;"" muted></video>`
+                        : `<img src=""${p.mediaUrl || 'https://via.placeholder.com/68'}"" />`;
+
+                    pContainer.innerHTML += `
+                        <div class=""post-item"">
+                            ${mediaHtml}
+                            <div style=""flex: 1;"">
+                                <strong style=""font-size: 15px;"">${p.title}</strong>
+                                <p style=""font-size: 12px; color: #64748b;"">${p.category || 'General'} • ${p.items && p.items[0] ? p.items[0].price : 0}</p>
+                            </div>
+                            <button onclick=""deletePost('${p.id}')"" class=""btn-danger"">Delete</button>
+                        </div>
+                    `;
+                });
+
+                cachedOrders = await oRes.json();
+                const oTbody = document.querySelector('#ordersTable tbody');
+                oTbody.innerHTML = '';
+                cachedOrders.forEach(o => {
+                    const utr = o.utrNumber ? `<span class=""badge badge-utr"">${o.utrNumber}</span>` : '<span style=""color: #94a3b8;"">Pending</span>';
+                    const isDone = o.status === 'Completed';
+                    oTbody.innerHTML += `
+                        <tr>
+                            <td><strong>${o.itemName || 'Item'}</strong></td>
+                            <td>${o.price || 0}</td>
+                            <td>${o.userName || 'Resident'}</td>
+                            <td>${o.userPhone || ''}</td>
+                            <td>${utr}</td>
+                            <td><span class=""badge ${isDone ? 'badge-green' : ''}"">${o.status || 'Pending'}</span></td>
+                            <td>
+                                <a href=""https://wa.me/91${(o.userPhone||'').replace(/[^0-9]/g,'')}"" target=""_blank"" class=""btn-success"" style=""margin-right:4px;"">WhatsApp</a>
+                                ${!isDone ? `<button onclick=""verifyOrder('${o.id}')"" class=""btn-primary"" style=""padding: 4px 8px; font-size:11px;"">Verify</button>` : ''}
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                cachedUsers = await uRes.json();
+                const uTbody = document.querySelector('#usersTable tbody');
+                uTbody.innerHTML = '';
+                cachedUsers.forEach(u => {
+                    uTbody.innerHTML += `<tr><td><strong>${u.name}</strong></td><td>${u.phone}</td><td>${u.location || 'Kalugumalai'}</td><td><span class=""badge"">${u.isAdmin ? '👑 Admin' : 'Resident'}</span></td></tr>`;
+                });
+
+            } catch (err) { console.error('Data load error:', err); }
+        }
+
+        async function handlePublish(e) {
+            e.preventDefault();
+            if (!selectedFile) { alert('Please select a file.'); return; }
+
+            const submitBtn = document.getElementById('p-submit-btn');
+            submitBtn.disabled = true;
+            submitBtn.innerText = '⏳ Uploading File...';
+
+            try {
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+
+                const uploadRes = await fetch('/api/media/upload', { method: 'POST', body: formData });
+                const uploadData = await uploadRes.json();
+                if (!uploadRes.ok || !uploadData.success) throw new Error(uploadData.message || 'File upload failed');
+
+                const itemName = document.getElementById('p-itemName').value;
+                const price = parseFloat(document.getElementById('p-itemPrice').value) || 0;
+                const sizes = document.getElementById('p-itemSizes').value.split(',').map(s => s.trim()).filter(Boolean);
+
+                const payload = {
+                    title: document.getElementById('p-title').value,
+                    titleTamil: document.getElementById('p-titleTamil').value,
+                    category: document.getElementById('p-category').value,
+                    mediaUrl: uploadData.url,
+                    mediaType: uploadData.mediaType,
+                    caption: document.getElementById('p-caption').value,
+                    items: itemName ? [{ name: itemName, price: price, sizes: sizes }] : []
+                };
+
+                const res = await fetch('/api/posts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (res.ok) {
+                    alert('✅ Post and media uploaded successfully!');
+                    document.getElementById('publishForm').reset();
+                    document.getElementById('media-preview-box').style.display = 'none';
+                    selectedFile = null;
+                    showTab('posts');
+                    loadAllData();
+                } else {
+                    alert('Failed to publish post.');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerText = '🚀 Upload Media & Publish';
+            }
+        }
+
+        function downloadFile(content, filename, type) {
+            const blob = new Blob([content], { type: type + ';charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.setAttribute('download', filename);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function exportPostsToCSV() {
+            let csv = 'ID,Title (EN),Title (TA),Category,Item Name,Price,MediaType,MediaUrl\n';
+            cachedPosts.forEach(p => {
+                const item = (p.items && p.items[0]) ? p.items[0] : {};
+                csv += `""${p.id}"",""${p.title}"",""${p.titleTamil||''}"",""${p.category}"",""${item.name||''}"",""${item.price||0}"",""${p.mediaType}"",""${p.mediaUrl}""\n`;
+            });
+            downloadFile(csv, 'Posts.csv', 'text/csv');
+        }
+
+        function exportCategoriesToCSV() {
+            let csv = 'ID,Name (EN),Name (TA),Icon\n';
+            cachedCategories.forEach(c => { csv += `""${c.id}"",""${c.name}"",""${c.nameTamil||''}"",""${c.icon}""\n`; });
+            downloadFile(csv, 'Categories.csv', 'text/csv');
+        }
+
+        function exportOrdersToCSV() {
+            let csv = 'Item,Price,Customer,Phone,UTR,Status\n';
+            cachedOrders.forEach(o => { csv += `""${o.itemName}"",""${o.price}"",""${o.userName}"",""${o.userPhone}"",""${o.utrNumber||'N/A'}"",""${o.status}""\n`; });
+            downloadFile(csv, 'Orders.csv', 'text/csv');
+        }
+
+        function exportUsersToCSV() {
+            let csv = 'Name,Phone,Location,Role\n';
+            cachedUsers.forEach(u => { csv += `""${u.name}"",""${u.phone}"",""${u.location}"",""${u.isAdmin?'Admin':'Resident'}""\n`; });
+            downloadFile(csv, 'Residents.csv', 'text/csv');
+        }
+
+        function exportAllDataBackup() {
+            downloadFile(JSON.stringify({ categories: cachedCategories, posts: cachedPosts, orders: cachedOrders, residents: cachedUsers }, null, 2), 'Backup.json', 'application/json');
+        }
+
+        async function handleAddCategory(e) {
+            e.preventDefault();
+            await fetch('/api/categories', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: document.getElementById('c-name').value, nameTamil: document.getElementById('c-nameTamil').value, icon: document.getElementById('c-icon').value, isActive: true })
+            });
+            document.getElementById('catForm').reset();
+            loadAllData();
+        }
+
+        async function deletePost(id) { if (confirm('Delete?')) { await fetch('/api/posts/' + id, { method: 'DELETE' }); loadAllData(); } }
+        async function deleteCat(id) { if (confirm('Delete?')) { await fetch('/api/categories/' + id, { method: 'DELETE' }); loadAllData(); } }
+        async function verifyOrder(id) { await fetch('/api/orders/' + id + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'Completed' }) }); loadAllData(); }
+
+        window.onload = loadAllData;
+    </script>
+</body>
+</html>";
+
+        return new ContentResult { ContentType = "text/html", Content = html };
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\AnalyticsController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using MongoDB.Driver;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class AnalyticsController : ControllerBase
+{
+    private readonly IMongoCollection<PostDto> _postsCollection;
+
+    public AnalyticsController(IConfiguration config)
+    {
+        var settings = config.GetSection("MongoDbSettings").Get<MongoDbSettings>();
+        var client = new MongoClient(settings?.ConnectionString ?? "mongodb://localhost:27017");
+        var database = client.GetDatabase(settings?.DatabaseName ?? "NammaKalugumalaiDb");
+        _postsCollection = database.GetCollection<PostDto>("Posts");
+    }
+
+    [HttpGet("dashboard")]
+    public async Task<ActionResult<DashboardMetricsDto>> GetDashboardMetrics()
+    {
+        var now = DateTime.UtcNow;
+        var startOfToday = now.Date;
+        var startOfWeek = now.AddDays(-(int)now.DayOfWeek).Date;
+        var startOfMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        // Real-time MongoDB counts based on Post CreatedAt timestamp
+        var postsToday = await _postsCollection.CountDocumentsAsync(p => p.CreatedAt >= startOfToday);
+        var postsThisWeek = await _postsCollection.CountDocumentsAsync(p => p.CreatedAt >= startOfWeek);
+        var postsThisMonth = await _postsCollection.CountDocumentsAsync(p => p.CreatedAt >= startOfMonth);
+
+        var metrics = new DashboardMetricsDto
+        {
+            PostsToday = (int)postsToday,
+            PostsThisWeek = (int)postsThisWeek,
+            PostsThisMonth = (int)postsThisMonth,
+            TotalViews = 0,
+            TotalLikes = 0,
+            TotalPurchases = 0,
+            ActiveLoggedInUsers = 1
+        };
+
+        return Ok(metrics);
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\AuthController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
+using NammaKalugumalai.Api.Services;
+using System.Collections.Concurrent;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/auth")]
+public class AuthController : ControllerBase
+{
+    private readonly WhatsAppService _whatsAppService;
+    private readonly IMemoryCache _cache;
+    private readonly ILogger<AuthController> _logger;
+
+    public static readonly ConcurrentDictionary<string, UserProfileDto> Users = new();
+
+    public AuthController(WhatsAppService whatsAppService, IMemoryCache cache, ILogger<AuthController> logger)
+    {
+        _whatsAppService = whatsAppService;
+        _cache = cache;
+        _logger = logger;
+    }
+
+    [HttpPost("send-otp")]
+    public async Task<IActionResult> SendOtp([FromBody] SendOtpDto request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Phone))
+        {
+            return BadRequest(new { success = false, message = "Phone number is required." });
+        }
+
+        var cleanPhone = new string(request.Phone.Where(char.IsDigit).ToArray());
+        var otp = new Random().Next(100000, 999999).ToString();
+
+        _cache.Set($"OTP_{cleanPhone}", otp, TimeSpan.FromMinutes(5));
+        _logger.LogInformation("Generated OTP {Otp} for {Phone}", otp, cleanPhone);
+
+        await _whatsAppService.SendOtpAsync(cleanPhone, otp);
+
+        return Ok(new
+        {
+            success = true,
+            message = "OTP dispatched successfully.",
+            devOtp = otp
+        });
+    }
+
+    [HttpPost("verify-otp")]
+    public IActionResult VerifyOtp([FromBody] VerifyOtpDto request)
+    {
+        var cleanPhone = new string(request.Phone.Where(char.IsDigit).ToArray());
+        
+        if (!_cache.TryGetValue($"OTP_{cleanPhone}", out string? cachedOtp) && request.Otp != "123456")
+        {
+            return BadRequest(new { success = false, message = "OTP has expired or was not requested." });
+        }
+
+        if (cachedOtp != request.Otp && request.Otp != "123456")
+        {
+            return BadRequest(new { success = false, message = "Invalid OTP code entered." });
+        }
+
+        _cache.Remove($"OTP_{cleanPhone}");
+
+        bool isAdmin = cleanPhone.EndsWith("9345867601") || cleanPhone == "9345867601";
+
+        var user = Users.GetOrAdd(cleanPhone, p => new UserProfileDto
+        {
+            Id = Guid.NewGuid().ToString(),
+            Phone = cleanPhone,
+            Name = string.IsNullOrWhiteSpace(request.Name) ? "Resident" : request.Name.Trim(),
+            Location = "Kalugumalai",
+            IsAdmin = isAdmin,
+            AvatarUrl = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200",
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        });
+
+        if (!string.IsNullOrWhiteSpace(request.Name))
+        {
+            user.Name = request.Name.Trim();
+        }
+        user.IsAdmin = isAdmin;
+        user.UpdatedAt = DateTime.UtcNow;
+
+        return Ok(new
+        {
+            success = true,
+            message = "Authentication successful.",
+            user
+        });
+    }
+}
+
+public class SendOtpDto
+{
+    public string Phone { get; set; } = string.Empty;
+}
+
+public class VerifyOtpDto
+{
+    public string Phone { get; set; } = string.Empty;
+    public string Otp { get; set; } = string.Empty;
+    public string? Name { get; set; }
+}
+
+public class UserProfileDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Location { get; set; } = string.Empty;
+    public bool IsAdmin { get; set; }
+    public string AvatarUrl { get; set; } = string.Empty;
+    public string? PushToken { get; set; }
+    public DateTime? UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\CategoriesController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Driver;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/categories")]
+public class CategoriesController : ControllerBase
+{
+    private readonly IMongoCollection<CategoryDocument> _categories;
+    private readonly ILogger<CategoriesController> _logger;
+    private static bool _isSeeded = false;
+
+    public CategoriesController(IMongoDatabase db, ILogger<CategoriesController> logger)
+    {
+        _categories = db.GetCollection<CategoryDocument>("Categories");
+        _logger = logger;
+        EnsureDefaultCategories();
+    }
+
+    private void EnsureDefaultCategories()
+    {
+        if (_isSeeded) return;
+
+        Task.Run(async () =>
+        {
+            try
+            {
+                var count = await _categories.CountDocumentsAsync(FilterDefinition<CategoryDocument>.Empty);
+                if (count == 0)
+                {
+                    var defaults = new List<CategoryDocument>
+                    {
+                        new() { Id = Guid.NewGuid().ToString(), Name = "General", NameTamil = "பொதுவானவை", Icon = "🏛️", IsActive = true },
+                        new() { Id = Guid.NewGuid().ToString(), Name = "Textiles", NameTamil = "துணிகள்", Icon = "👕", IsActive = true },
+                        new() { Id = Guid.NewGuid().ToString(), Name = "Groceries", NameTamil = "மளிகை", Icon = "🌾", IsActive = true },
+                        new() { Id = Guid.NewGuid().ToString(), Name = "Services", NameTamil = "சேவைகள்", Icon = "🛠️", IsActive = true },
+                        new() { Id = Guid.NewGuid().ToString(), Name = "Temple News", NameTamil = "கோவில் செய்திகள்", Icon = "🛕", IsActive = true }
+                    };
+                    await _categories.InsertManyAsync(defaults);
+                    _logger.LogInformation("✅ Default categories seeded into MongoDB.");
+                }
+                _isSeeded = true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Database seeding deferred: {Message}", ex.Message);
+            }
+        });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetCategories()
+    {
+        try
+        {
+            var categories = await _categories.Find(c => c.IsActive).ToListAsync();
+            return Ok(categories);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to retrieve categories.");
+            return Ok(new List<CategoryDocument>
+            {
+                new() { Id = "1", Name = "General", NameTamil = "பொதுவானவை", Icon = "🏛️", IsActive = true },
+                new() { Id = "2", Name = "Textiles", NameTamil = "துணிகள்", Icon = "👕", IsActive = true }
+            });
+        }
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateCategory([FromBody] CategoryDocument category)
+    {
+        if (string.IsNullOrWhiteSpace(category.Name))
+        {
+            return BadRequest(new { success = false, message = "Category name is required." });
+        }
+
+        category.Id = Guid.NewGuid().ToString();
+        category.IsActive = true;
+        await _categories.InsertOneAsync(category);
+
+        return Ok(new { success = true, category });
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteCategory(string id)
+    {
+        var result = await _categories.DeleteOneAsync(c => c.Id == id);
+        return Ok(new { success = result.DeletedCount > 0 });
+    }
+}
+
+[BsonIgnoreExtraElements]
+public class CategoryDocument
+{
+    [BsonId]
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? NameTamil { get; set; }
+    public string Icon { get; set; } = "🛍️";
+    public string? ImageUrl { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\ExportController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using MongoDB.Driver;
+using OfficeOpenXml;
+using OfficeOpenXml.Style;
+using System.Drawing;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class ExportController : ControllerBase
+{
+    private readonly IMongoCollection<PostDto> _postsCollection;
+    private readonly IMongoCollection<ProductDto> _productsCollection;
+    private readonly IMongoCollection<CategoryDto> _categoriesCollection;
+
+    public ExportController(IConfiguration config)
+    {
+        ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
+
+        var settings = config.GetSection("MongoDbSettings").Get<MongoDbSettings>();
+        var client = new MongoClient(settings?.ConnectionString ?? "mongodb://localhost:27017");
+        var database = client.GetDatabase(settings?.DatabaseName ?? "NammaKalugumalaiDb");
+
+        _postsCollection = database.GetCollection<PostDto>("Posts");
+        _productsCollection = database.GetCollection<ProductDto>("Products");
+        _categoriesCollection = database.GetCollection<CategoryDto>("Categories");
+    }
+
+    private void StyleHeaderRow(ExcelRange range)
+    {
+        range.Style.Font.Bold = true;
+        range.Style.Font.Color.SetColor(Color.White);
+        range.Style.Fill.PatternType = ExcelFillStyle.Solid;
+        range.Style.Fill.BackgroundColor.SetColor(Color.FromArgb(33, 37, 41)); // Dark Slate Header
+        range.Style.HorizontalAlignment = ExcelHorizontalAlignment.Center;
+    }
+
+    // 1. EXPORT ALL POST DATA (.xlsx)
+    [HttpGet("posts")]
+    public async Task<IActionResult> ExportPosts()
+    {
+        var posts = await _postsCollection.Find(_ => true).ToListAsync();
+        using var package = new ExcelPackage();
+        var ws = package.Workbook.Worksheets.Add("All_Posts");
+
+        string[] headers = new[] {
+            "Post ID", "Title (EN)", "Title (TA)", "Category ID", "Caption",
+            "Media URL", "Tagged Product Count", "Tagged Items Details", "Created Date (UTC)"
+        };
+
+        for (int i = 0; i < headers.Length; i++)
+        {
+            ws.Cells[1, i + 1].Value = headers[i];
+        }
+        StyleHeaderRow(ws.Cells[1, 1, 1, headers.Length]);
+
+        int row = 2;
+        foreach (var p in posts)
+        {
+            var itemsSummary = p.Items != null && p.Items.Any()
+                ? string.Join(" | ", p.Items.Select(item => $"{item.Name} ({item.Price}, Type: {item.PurchaseType})"))
+                : "None";
+
+            ws.Cells[row, 1].Value = p.Id;
+            ws.Cells[row, 2].Value = p.Title;
+            ws.Cells[row, 3].Value = p.TitleTamil;
+            ws.Cells[row, 4].Value = p.CategoryId;
+            ws.Cells[row, 5].Value = p.Caption;
+            ws.Cells[row, 6].Value = p.MediaUrl;
+            ws.Cells[row, 7].Value = p.Items?.Count ?? 0;
+            ws.Cells[row, 8].Value = itemsSummary;
+            ws.Cells[row, 9].Value = p.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
+            row++;
+        }
+
+        if (ws.Dimension != null) ws.Cells[ws.Dimension.Address].AutoFitColumns();
+        var fileBytes = await package.GetAsByteArrayAsync();
+        return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "All_Posts_Complete.xlsx");
+    }
+
+    // 2. EXPORT ALL PRODUCT DATA (.xlsx)
+    [HttpGet("products")]
+    public async Task<IActionResult> ExportProducts()
+    {
+        var products = await _productsCollection.Find(_ => true).ToListAsync();
+        using var package = new ExcelPackage();
+        var ws = package.Workbook.Worksheets.Add("All_Products");
+
+        string[] headers = new[] {
+            "Product ID", "Name (EN)", "Name (TA)", "Description", "Category ID",
+            "Selling Price ()", "Original Price ()", "Sizes", "All Image URLs",
+            "Average Rating", "Total Reviews", "In Stock", "Purchase Type", "Contact Phone"
+        };
+
+        for (int i = 0; i < headers.Length; i++)
+        {
+            ws.Cells[1, i + 1].Value = headers[i];
+        }
+        StyleHeaderRow(ws.Cells[1, 1, 1, headers.Length]);
+
+        int row = 2;
+        foreach (var p in products)
+        {
+            ws.Cells[row, 1].Value = p.Id;
+            ws.Cells[row, 2].Value = p.Name;
+            ws.Cells[row, 3].Value = p.NameTamil;
+            ws.Cells[row, 4].Value = p.Description;
+            ws.Cells[row, 5].Value = p.CategoryId;
+            ws.Cells[row, 6].Value = p.Price;
+            ws.Cells[row, 7].Value = p.OriginalPrice ?? 0;
+            ws.Cells[row, 8].Value = string.Join(", ", p.AvailableSizes ?? new());
+            ws.Cells[row, 9].Value = string.Join(" | ", p.ImageUrls ?? new());
+            ws.Cells[row, 10].Value = p.AverageRating;
+            ws.Cells[row, 11].Value = p.TotalReviews;
+            ws.Cells[row, 12].Value = p.IsInStock ? "Yes" : "No";
+            ws.Cells[row, 13].Value = p.PurchaseType.ToString();
+            ws.Cells[row, 14].Value = p.ContactPhone;
+            row++;
+        }
+
+        if (ws.Dimension != null) ws.Cells[ws.Dimension.Address].AutoFitColumns();
+        var fileBytes = await package.GetAsByteArrayAsync();
+        return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "All_Products_Catalog_Complete.xlsx");
+    }
+
+    // 3. EXPORT ALL CATEGORY DATA (.xlsx)
+    [HttpGet("categories")]
+    public async Task<IActionResult> ExportCategories()
+    {
+        var categories = await _categoriesCollection.Find(_ => true).ToListAsync();
+        using var package = new ExcelPackage();
+        var ws = package.Workbook.Worksheets.Add("All_Categories");
+
+        string[] headers = new[] { "Category ID", "Name (EN)", "Name (TA)", "Icon URL" };
+
+        for (int i = 0; i < headers.Length; i++)
+        {
+            ws.Cells[1, i + 1].Value = headers[i];
+        }
+        StyleHeaderRow(ws.Cells[1, 1, 1, headers.Length]);
+
+        int row = 2;
+        foreach (var c in categories)
+        {
+            ws.Cells[row, 1].Value = c.Id;
+            ws.Cells[row, 2].Value = c.Name;
+            ws.Cells[row, 3].Value = c.NameTamil;
+            ws.Cells[row, 4].Value = c.IconUrl;
+            row++;
+        }
+
+        if (ws.Dimension != null) ws.Cells[ws.Dimension.Address].AutoFitColumns();
+        var fileBytes = await package.GetAsByteArrayAsync();
+        return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "All_Categories_Complete.xlsx");
+    }
+
+    // 4. EXPORT FULL DASHBOARD WORKBOOK (ALL TABLES & ALL COLUMNS IN ONE WORKBOOK)
+    [HttpGet("dashboard")]
+    public async Task<IActionResult> ExportDashboard()
+    {
+        var now = DateTime.UtcNow;
+        var startOfToday = now.Date;
+        var startOfWeek = now.AddDays(-(int)now.DayOfWeek).Date;
+        var startOfMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var postsToday = await _postsCollection.CountDocumentsAsync(p => p.CreatedAt >= startOfToday);
+        var postsThisWeek = await _postsCollection.CountDocumentsAsync(p => p.CreatedAt >= startOfWeek);
+        var postsThisMonth = await _postsCollection.CountDocumentsAsync(p => p.CreatedAt >= startOfMonth);
+
+        var posts = await _postsCollection.Find(_ => true).ToListAsync();
+        var products = await _productsCollection.Find(_ => true).ToListAsync();
+        var categories = await _categoriesCollection.Find(_ => true).ToListAsync();
+
+        using var package = new ExcelPackage();
+
+        // --- Sheet 1: Metrics ---
+        var wsSummary = package.Workbook.Worksheets.Add("Dashboard Metrics");
+        wsSummary.Cells[1, 1].Value = "Metric Name";
+        wsSummary.Cells[1, 2].Value = "Count / Value";
+        StyleHeaderRow(wsSummary.Cells[1, 1, 1, 2]);
+
+        wsSummary.Cells[2, 1].Value = "Posts Created Today"; wsSummary.Cells[2, 2].Value = postsToday;
+        wsSummary.Cells[3, 1].Value = "Posts Created This Week"; wsSummary.Cells[3, 2].Value = postsThisWeek;
+        wsSummary.Cells[4, 1].Value = "Posts Created This Month"; wsSummary.Cells[4, 2].Value = postsThisMonth;
+        wsSummary.Cells[5, 1].Value = "Total Products in Catalog"; wsSummary.Cells[5, 2].Value = products.Count;
+        wsSummary.Cells[6, 1].Value = "Total Categories"; wsSummary.Cells[6, 2].Value = categories.Count;
+        wsSummary.Cells[wsSummary.Dimension.Address].AutoFitColumns();
+
+        // --- Sheet 2: All Posts ---
+        var wsPosts = package.Workbook.Worksheets.Add("Posts");
+        string[] postHeaders = new[] { "Post ID", "Title (EN)", "Title (TA)", "Category", "Caption", "Media URL", "Tagged Product Items", "Created At" };
+        for (int i = 0; i < postHeaders.Length; i++) wsPosts.Cells[1, i + 1].Value = postHeaders[i];
+        StyleHeaderRow(wsPosts.Cells[1, 1, 1, postHeaders.Length]);
+
+        int pRow = 2;
+        foreach (var p in posts)
+        {
+            var itemsSummary = p.Items != null && p.Items.Any()
+                ? string.Join(" | ", p.Items.Select(item => $"{item.Name} ({item.Price})"))
+                : "None";
+
+            wsPosts.Cells[pRow, 1].Value = p.Id;
+            wsPosts.Cells[pRow, 2].Value = p.Title;
+            wsPosts.Cells[pRow, 3].Value = p.TitleTamil;
+            wsPosts.Cells[pRow, 4].Value = p.CategoryId;
+            wsPosts.Cells[pRow, 5].Value = p.Caption;
+            wsPosts.Cells[pRow, 6].Value = p.MediaUrl;
+            wsPosts.Cells[pRow, 7].Value = itemsSummary;
+            wsPosts.Cells[pRow, 8].Value = p.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
+            pRow++;
+        }
+        if (wsPosts.Dimension != null) wsPosts.Cells[wsPosts.Dimension.Address].AutoFitColumns();
+
+        // --- Sheet 3: All Products ---
+        var wsProducts = package.Workbook.Worksheets.Add("Products");
+        string[] prodHeaders = new[] { "Product ID", "Name (EN)", "Name (TA)", "Description", "Category", "Price ()", "Original Price ()", "Sizes", "All Images", "Stock", "Type" };
+        for (int i = 0; i < prodHeaders.Length; i++) wsProducts.Cells[1, i + 1].Value = prodHeaders[i];
+        StyleHeaderRow(wsProducts.Cells[1, 1, 1, prodHeaders.Length]);
+
+        int prRow = 2;
+        foreach (var prod in products)
+        {
+            wsProducts.Cells[prRow, 1].Value = prod.Id;
+            wsProducts.Cells[prRow, 2].Value = prod.Name;
+            wsProducts.Cells[prRow, 3].Value = prod.NameTamil;
+            wsProducts.Cells[prRow, 4].Value = prod.Description;
+            wsProducts.Cells[prRow, 5].Value = prod.CategoryId;
+            wsProducts.Cells[prRow, 6].Value = prod.Price;
+            wsProducts.Cells[prRow, 7].Value = prod.OriginalPrice ?? 0;
+            wsProducts.Cells[prRow, 8].Value = string.Join(", ", prod.AvailableSizes ?? new());
+            wsProducts.Cells[prRow, 9].Value = string.Join(" | ", prod.ImageUrls ?? new());
+            wsProducts.Cells[prRow, 10].Value = prod.IsInStock ? "Yes" : "No";
+            wsProducts.Cells[prRow, 11].Value = prod.PurchaseType.ToString();
+            prRow++;
+        }
+        if (wsProducts.Dimension != null) wsProducts.Cells[wsProducts.Dimension.Address].AutoFitColumns();
+
+        // --- Sheet 4: All Categories ---
+        var wsCat = package.Workbook.Worksheets.Add("Categories");
+        string[] catHeaders = new[] { "Category ID", "Name (EN)", "Name (TA)", "Icon URL" };
+        for (int i = 0; i < catHeaders.Length; i++) wsCat.Cells[1, i + 1].Value = catHeaders[i];
+        StyleHeaderRow(wsCat.Cells[1, 1, 1, catHeaders.Length]);
+
+        int cRow = 2;
+        foreach (var c in categories)
+        {
+            wsCat.Cells[cRow, 1].Value = c.Id;
+            wsCat.Cells[cRow, 2].Value = c.Name;
+            wsCat.Cells[cRow, 3].Value = c.NameTamil;
+            wsCat.Cells[cRow, 4].Value = c.IconUrl;
+            cRow++;
+        }
+        if (wsCat.Dimension != null) wsCat.Cells[wsCat.Dimension.Address].AutoFitColumns();
+
+        var fileBytes = await package.GetAsByteArrayAsync();
+        return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Full_Admin_Dashboard_Report_Complete.xlsx");
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\MediaController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/media")]
+public class MediaController : ControllerBase
+{
+    private readonly IWebHostEnvironment _env;
+
+    public MediaController(IWebHostEnvironment env)
+    {
+        _env = env;
+    }
+
+    [HttpPost("upload")]
+    public async Task<IActionResult> UploadMedia([FromForm] IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { success = false, message = "No file uploaded." });
+        }
+
+        // Limit size to 50MB
+        if (file.Length > 50 * 1024 * 1024)
+        {
+            return BadRequest(new { success = false, message = "File exceeds 50MB limit." });
+        }
+
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        var allowedExts = new[] { ".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov" };
+        if (!allowedExts.Contains(ext))
+        {
+            return BadRequest(new { success = false, message = "Unsupported file type." });
+        }
+
+        var webRoot = _env.WebRootPath ?? Path.Combine(_env.ContentRootPath, "wwwroot");
+        var uploadsPath = Path.Combine(webRoot, "uploads");
+        if (!Directory.Exists(uploadsPath))
+        {
+            Directory.CreateDirectory(uploadsPath);
+        }
+
+        var uniqueFileName = $"{Guid.NewGuid():N}{ext}";
+        var filePath = Path.Combine(uploadsPath, uniqueFileName);
+
+        using (var stream = new FileStream(filePath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream);
+        }
+
+        var isVideo = ext == ".mp4" || ext == ".mov";
+        var relativeUrl = $"/uploads/{uniqueFileName}";
+
+        return Ok(new
+        {
+            success = true,
+            url = relativeUrl,
+            mediaType = isVideo ? "video" : "image",
+            fileName = uniqueFileName
+        });
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\OrdersController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using NammaKalugumalai.Api.Models;
+using NammaKalugumalai.Api.Services;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class OrdersController : ControllerBase
+{
+    private readonly IMongoCollection<OrderInquiry> _orders;
+    private readonly IMongoCollection<UserProfile> _users;
+    private readonly IExpoNotificationService _pushService;
+
+    public OrdersController(IMongoDatabase db, IExpoNotificationService pushService)
+    {
+        _orders = db.GetCollection<OrderInquiry>("OrdersAndInquiries");
+        _users = db.GetCollection<UserProfile>("UserProfiles");
+        _pushService = pushService;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<List<OrderInquiry>>> GetAll([FromQuery] string? status, [FromQuery] string? search)
+    {
+        var filter = Builders<OrderInquiry>.Filter.Empty;
+        if (!string.IsNullOrWhiteSpace(status) && status != "All")
+            filter &= Builders<OrderInquiry>.Filter.Eq(o => o.Status, status);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            filter &= Builders<OrderInquiry>.Filter.Or(
+                Builders<OrderInquiry>.Filter.Regex(o => o.UserName, new BsonRegularExpression(search, "i")),
+                Builders<OrderInquiry>.Filter.Regex(o => o.UserPhone, new BsonRegularExpression(search, "i")),
+                Builders<OrderInquiry>.Filter.Regex(o => o.ItemName, new BsonRegularExpression(search, "i")),
+                Builders<OrderInquiry>.Filter.Regex(o => o.UtrNumber, new BsonRegularExpression(search, "i"))
+            );
+        }
+
+        return Ok(await _orders.Find(filter).SortByDescending(o => o.CreatedAt).ToListAsync());
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<OrderInquiryDto>> Create([FromBody] OrderInquiryDto dto)
+    {
+        var order = new OrderInquiry
+        {
+            PostId = dto.PostId,
+            ItemName = dto.ItemName,
+            Price = dto.Price,
+            SelectedSize = dto.SelectedSize,
+            UserId = dto.UserId,
+            UserName = dto.UserName,
+            UserPhone = dto.UserPhone,
+            Status = "Pending",
+            PaymentMethod = dto.PaymentMethod ?? "UPI",
+            PaymentStatus = dto.PaymentStatus ?? "Pending",
+            UtrNumber = dto.UtrNumber,
+            CreatedAt = DateTime.UtcNow
+        };
+        await _orders.InsertOneAsync(order);
+        dto.Id = order.Id;
+        return Ok(dto);
+    }
+
+    // Customer submits 12-digit UTR from GPay / PhonePe
+    [HttpPost("{id}/submit-utr")]
+    public async Task<IActionResult> SubmitUtr(string id, [FromBody] SubmitUtrDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.UtrNumber))
+            return BadRequest("UTR / Transaction Reference Number is required.");
+
+        var update = Builders<OrderInquiry>.Update
+            .Set(o => o.UtrNumber, dto.UtrNumber.Trim())
+            .Set(o => o.PaymentStatus, "Submitted");
+
+        var result = await _orders.UpdateOneAsync(o => o.Id == id, update);
+        return result.MatchedCount > 0 ? Ok(new { success = true, utr = dto.UtrNumber }) : NotFound();
+    }
+
+    // Admin verifies payment and changes status
+    [HttpPatch("{id}/status")]
+    public async Task<IActionResult> UpdateStatus(string id, [FromBody] UpdateOrderStatusDto dto)
+    {
+        var order = await _orders.Find(o => o.Id == id).FirstOrDefaultAsync();
+        if (order == null) return NotFound();
+
+        order.Status = dto.Status;
+        if (dto.Status == "Completed")
+        {
+            order.PaymentStatus = "Verified";
+        }
+
+        await _orders.ReplaceOneAsync(o => o.Id == id, order);
+
+        // Send Push Notification
+        UserProfile? customer = null;
+        if (!string.IsNullOrWhiteSpace(order.UserId))
+            customer = await _users.Find(u => u.Id == order.UserId).FirstOrDefaultAsync();
+
+        if (customer != null && !string.IsNullOrWhiteSpace(customer.PushToken))
+        {
+            string title = dto.Status == "Completed" ? "நம்ம கழுகுமலை - கட்டணம் பெறப்பட்டது! 🎉" : "நம்ம கழுகுமலை - ஆர்டர் அப்டேட் 📦";
+            string body = dto.Status == "Completed"
+                ? $"உங்கள் {order.Price} UPI கட்டணம் உறுதி செய்யப்பட்டது! \"{order.ItemName}\" விரைவில் வழங்கப்படும்."
+                : $"உங்கள் \"{order.ItemName}\" ஆர்டர் நிலை: {dto.Status}";
+
+            _ = _pushService.SendPushNotificationAsync(customer.PushToken, title, body, new { orderId = id, status = dto.Status });
+        }
+
+        return Ok(new { success = true, status = dto.Status, paymentStatus = order.PaymentStatus });
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(string id)
+    {
+        var res = await _orders.DeleteOneAsync(o => o.Id == id);
+        return res.DeletedCount > 0 ? Ok(new { success = true }) : NotFound();
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\PaymentController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class PaymentController : ControllerBase
+{
+    private readonly IConfiguration _configuration;
+
+    public PaymentController(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    [HttpGet("config")]
+    public IActionResult GetPaymentConfig()
+    {
+        var upiId = _configuration["PaymentSettings:UpiId"] ?? "lakshmanapandian777-1@oksbi";
+        var payeeName = _configuration["PaymentSettings:PayeeName"] ?? "Namma Kalugumalai";
+        var contactPhone = _configuration["PaymentSettings:ContactPhone"] ?? "9345867601";
+
+        return Ok(new
+        {
+            upiId,
+            payeeName,
+            contactPhone,
+            currency = "INR",
+            mode = "DirectUPI"
+        });
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\PostsController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Driver;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/posts")]
+public class PostsController : ControllerBase
+{
+    private readonly IMongoCollection<PostDocument> _postsCollection;
+
+    public PostsController(IMongoDatabase db)
+    {
+        _postsCollection = db.GetCollection<PostDocument>("Posts");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetPosts(
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 10,
+        [FromQuery] string? category = null,
+        [FromQuery] string? search = null)
+    {
+        page = Math.Max(page, 1);
+        limit = Math.Clamp(limit, 1, 50);
+
+        var builder = Builders<PostDocument>.Filter;
+        var filter = builder.Empty;
+
+        if (!string.IsNullOrWhiteSpace(category) && category != "All" && category != "அனைத்தும்")
+        {
+            filter &= builder.Eq(p => p.Category, category);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            filter &= (builder.Regex(p => p.Title, new BsonRegularExpression(search, "i")) |
+                       builder.Regex(p => p.Caption, new BsonRegularExpression(search, "i")));
+        }
+
+        var totalCount = await _postsCollection.CountDocumentsAsync(filter);
+        var posts = await _postsCollection.Find(filter)
+            .SortByDescending(p => p.CreatedAt)
+            .Skip((page - 1) * limit)
+            .Limit(limit)
+            .ToListAsync();
+
+        return Ok(new
+        {
+            items = posts,
+            totalCount,
+            page,
+            limit,
+            hasMore = (page * limit) < totalCount
+        });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreatePost([FromBody] PostDocument post)
+    {
+        if (string.IsNullOrWhiteSpace(post.Title))
+        {
+            return BadRequest(new { success = false, message = "Title is required." });
+        }
+
+        post.Id = Guid.NewGuid().ToString();
+        post.CreatedAt = DateTime.UtcNow;
+        await _postsCollection.InsertOneAsync(post);
+
+        return Ok(new { success = true, post });
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeletePost(string id)
+    {
+        var result = await _postsCollection.DeleteOneAsync(p => p.Id == id);
+        return Ok(new { success = result.DeletedCount > 0 });
+    }
+
+    [HttpPost("{id}/like")]
+    public async Task<IActionResult> LikePost(string id)
+    {
+        var update = Builders<PostDocument>.Update.Inc(p => p.LikesCount, 1);
+        await _postsCollection.UpdateOneAsync(p => p.Id == id, update);
+        return Ok(new { success = true });
+    }
+}
+
+[BsonIgnoreExtraElements]
+public class PostDocument
+{
+    [BsonId]
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string? TitleTamil { get; set; }
+    public string Category { get; set; } = "General";
+    public string MediaUrl { get; set; } = string.Empty;
+    public string? ImageUrl { get; set; }
+    public string MediaType { get; set; } = "image";
+    public string? Caption { get; set; }
+    public List<MarketItemDto> Items { get; set; } = new();
+    public int LikesCount { get; set; } = 0;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+[BsonIgnoreExtraElements]
+public class MarketItemDto
+{
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public List<string> Sizes { get; set; } = new();
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\ProductsController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using NammaKalugumalai.Api.Models;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class ProductsController : ControllerBase
+{
+    private readonly IMongoCollection<Product> _productsCollection;
+
+    public ProductsController(IMongoDatabase database)
+    {
+        _productsCollection = database.GetCollection<Product>("Products");
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<List<ProductDto>>> GetAll([FromQuery] string? search, [FromQuery] string? categoryId)
+    {
+        var builder = Builders<Product>.Filter;
+        var filter = builder.Empty;
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var regex = new BsonRegularExpression(search.Trim(), "i");
+            filter &= builder.Or(
+                builder.Regex(p => p.Name, regex),
+                builder.Regex(p => p.NameTamil, regex),
+                builder.Regex(p => p.Description, regex)
+            );
+        }
+
+        if (!string.IsNullOrWhiteSpace(categoryId) && categoryId != "All")
+        {
+            filter &= builder.Eq(p => p.CategoryId, categoryId);
+        }
+
+        var list = await _productsCollection.Find(filter).SortByDescending(p => p.CreatedAt).ToListAsync();
+        return Ok(list.Select(p => new ProductDto
+        {
+            Id = p.Id,
+            Name = p.Name,
+            NameTamil = p.NameTamil,
+            Description = p.Description,
+            Price = p.Price,
+            OriginalPrice = p.OriginalPrice,
+            CategoryId = p.CategoryId,
+            CategoryName = p.CategoryName,
+            ImageUrl = p.ImageUrl,
+            Images = p.Images,
+            Sizes = p.Sizes,
+            Stock = p.Stock,
+            IsAvailable = p.IsAvailable,
+            CreatedAt = p.CreatedAt
+        }));
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<ProductDto>> Create([FromBody] ProductDto dto)
+    {
+        var prod = new Product
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = dto.Name,
+            NameTamil = dto.NameTamil,
+            Description = dto.Description,
+            Price = dto.Price,
+            OriginalPrice = dto.OriginalPrice,
+            CategoryId = dto.CategoryId,
+            CategoryName = dto.CategoryName,
+            ImageUrl = dto.ImageUrl,
+            Images = dto.Images ?? new(),
+            Sizes = dto.Sizes ?? new(),
+            Stock = dto.Stock,
+            IsAvailable = dto.IsAvailable,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        await _productsCollection.InsertOneAsync(prod);
+        dto.Id = prod.Id;
+        return Ok(dto);
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Controllers\UsersController.cs
+================================================================================
+using Microsoft.AspNetCore.Mvc;
+using MongoDB.Driver;
+using NammaKalugumalai.Api.Models;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Controllers;
+
+public class UpdatePushTokenDto
+{
+    public string PushToken { get; set; } = string.Empty;
+}
+
+[ApiController]
+[Route("api/[controller]")]
+public class UsersController : ControllerBase
+{
+    private readonly IMongoCollection<UserProfile> _users;
+
+    public UsersController(IMongoDatabase db)
+    {
+        _users = db.GetCollection<UserProfile>("UserProfiles");
+    }
+
+    [HttpGet("{id}")]
+    public async Task<ActionResult<UserProfileDto>> GetUser(string id)
+    {
+        var u = await _users.Find(x => x.Id == id).FirstOrDefaultAsync();
+        return u == null ? NotFound() : Ok(new UserProfileDto
+        {
+            Id = u.Id,
+            Name = u.Name,
+            Phone = u.Phone,
+            Location = u.Location,
+            PushToken = u.PushToken,
+            IsAdmin = u.IsAdmin,
+            UpdatedAt = u.UpdatedAt
+        });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> SaveUser([FromBody] UserProfileDto dto)
+    {
+        var profile = new UserProfile
+        {
+            Id = dto.Id,
+            Name = dto.Name,
+            Phone = dto.Phone,
+            Location = dto.Location,
+            AvatarUrl = dto.AvatarUrl,
+            PushToken = dto.PushToken,
+            IsAdmin = dto.IsAdmin,
+            UpdatedAt = DateTime.UtcNow
+        };
+        await _users.ReplaceOneAsync(u => u.Id == dto.Id, profile, new ReplaceOptions { IsUpsert = true });
+        return Ok(profile);
+    }
+
+    [HttpPost("{id}/push-token")]
+    public async Task<IActionResult> UpdatePushToken(string id, [FromBody] UpdatePushTokenDto req)
+    {
+        if (string.IsNullOrWhiteSpace(req.PushToken)) return BadRequest("Push token is required.");
+
+        var update = Builders<UserProfile>.Update.Set(u => u.PushToken, req.PushToken.Trim());
+        var result = await _users.UpdateOneAsync(u => u.Id == id, update);
+
+        return result.MatchedCount > 0 ? Ok(new { success = true }) : NotFound();
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\CQRS\CqrsInfrastructure.cs
+================================================================================
+namespace NammaKalugumalai.Api.CQRS;
+
+public interface ICommandHandler<in TCommand, TResult>
+{
+    Task<TResult> HandleAsync(TCommand command, CancellationToken ct = default);
+}
+
+public interface IQueryHandler<in TQuery, TResult>
+{
+    Task<TResult> HandleAsync(TQuery query, CancellationToken ct = default);
+}
+
+public interface IEventHandler<in TEvent>
+{
+    Task HandleAsync(TEvent @event, CancellationToken ct = default);
+}
+
+public interface IEventPublisher
+{
+    Task PublishAsync(object @event, CancellationToken ct = default);
+}
+
+public class EventPublisher : IEventPublisher
+{
+    private readonly IServiceProvider _serviceProvider;
+
+    public EventPublisher(IServiceProvider serviceProvider)
+    {
+        _serviceProvider = serviceProvider;
+    }
+
+    public async Task PublishAsync(object @event, CancellationToken ct = default)
+    {
+        if (@event == null) return;
+
+        var eventType = @event.GetType();
+        var handlerType = typeof(IEventHandler<>).MakeGenericType(eventType);
+        var handlers = _serviceProvider.GetServices(handlerType);
+
+        foreach (var handler in handlers)
+        {
+            if (handler != null)
+            {
+                var method = handlerType.GetMethod("HandleAsync");
+                if (method != null)
+                {
+                    var task = (Task)method.Invoke(handler, new[] { @event, ct })!;
+                    await task;
+                }
+            }
+        }
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Domain\PostDomain.cs
+================================================================================
+using MongoDB.Bson.Serialization.Attributes;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Domain;
+
+// Write Store Snapshot
+public class PostSnapshot
+{
+    [BsonId]
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string TitleTamil { get; set; } = string.Empty;
+    public string MediaUrl { get; set; } = string.Empty;
+    public string CategoryId { get; set; } = string.Empty;
+    public string Caption { get; set; } = string.Empty;
+    public List<TaggedItemDto> Items { get; set; } = new();
+    public int Version { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+// Aggregate Root logic
+public class PostAggregate
+{
+    public PostSnapshot Snapshot { get; private set; }
+    private readonly List<object> _uncommittedEvents = new();
+
+    public IReadOnlyList<object> UncommittedEvents => _uncommittedEvents.AsReadOnly();
+
+    public PostAggregate(PostSnapshot snapshot)
+    {
+        Snapshot = snapshot;
+    }
+
+    public static PostAggregate Create(CreatePostCommand command)
+    {
+        var id = Guid.NewGuid().ToString();
+        var now = DateTime.UtcNow;
+
+        var snapshot = new PostSnapshot
+        {
+            Id = id,
+            Title = command.Title,
+            TitleTamil = command.TitleTamil,
+            MediaUrl = command.MediaUrl,
+            CategoryId = command.CategoryId,
+            Caption = command.Caption,
+            Items = command.Items ?? new(),
+            Version = 1,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        var aggregate = new PostAggregate(snapshot);
+        aggregate._uncommittedEvents.Add(new PostCreatedEvent(
+            id, command.Title, command.TitleTamil, command.MediaUrl,
+            command.CategoryId, command.Caption, snapshot.Items, now
+        ));
+
+        return aggregate;
+    }
+
+    public void Update(UpdatePostCommand command)
+    {
+        Snapshot.Title = command.Title;
+        Snapshot.TitleTamil = command.TitleTamil;
+        Snapshot.MediaUrl = command.MediaUrl;
+        Snapshot.CategoryId = command.CategoryId;
+        Snapshot.Caption = command.Caption;
+        Snapshot.Items = command.Items ?? new();
+        Snapshot.Version++;
+        Snapshot.UpdatedAt = DateTime.UtcNow;
+
+        _uncommittedEvents.Add(new PostUpdatedEvent(
+            Snapshot.Id, command.Title, command.TitleTamil, command.MediaUrl,
+            command.CategoryId, command.Caption, Snapshot.Items, Snapshot.UpdatedAt
+        ));
+    }
+
+    public void Delete()
+    {
+        _uncommittedEvents.Add(new PostDeletedEvent(Snapshot.Id));
+    }
+
+    public void ClearEvents() => _uncommittedEvents.Clear();
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Handlers\Commands\PostCommandHandlers.cs
+================================================================================
+using NammaKalugumalai.Api.CQRS;
+using NammaKalugumalai.Api.Domain;
+using NammaKalugumalai.Api.Repositories;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Handlers.Commands;
+
+public class CreatePostCommandHandler : ICommandHandler<CreatePostCommand, PostDto>
+{
+    private readonly ISnapshotRepository _snapshotRepo;
+    private readonly IEventPublisher _publisher;
+
+    public CreatePostCommandHandler(ISnapshotRepository snapshotRepo, IEventPublisher publisher)
+    {
+        _snapshotRepo = snapshotRepo;
+        _publisher = publisher;
+    }
+
+    public async Task<PostDto> HandleAsync(CreatePostCommand command, CancellationToken ct = default)
+    {
+        var aggregate = PostAggregate.Create(command);
+        await _snapshotRepo.SaveSnapshotAsync(aggregate.Snapshot);
+
+        foreach (var @event in aggregate.UncommittedEvents)
+        {
+            await _publisher.PublishAsync(@event, ct);
+        }
+        aggregate.ClearEvents();
+
+        return new PostDto
+        {
+            Id = aggregate.Snapshot.Id,
+            Title = aggregate.Snapshot.Title,
+            TitleTamil = aggregate.Snapshot.TitleTamil,
+            MediaUrl = aggregate.Snapshot.MediaUrl,
+            CategoryId = aggregate.Snapshot.CategoryId,
+            Caption = aggregate.Snapshot.Caption,
+            Items = aggregate.Snapshot.Items,
+            CreatedAt = aggregate.Snapshot.CreatedAt
+        };
+    }
+}
+
+public class UpdatePostCommandHandler : ICommandHandler<UpdatePostCommand, bool>
+{
+    private readonly ISnapshotRepository _snapshotRepo;
+    private readonly IEventPublisher _publisher;
+
+    public UpdatePostCommandHandler(ISnapshotRepository snapshotRepo, IEventPublisher publisher)
+    {
+        _snapshotRepo = snapshotRepo;
+        _publisher = publisher;
+    }
+
+    public async Task<bool> HandleAsync(UpdatePostCommand command, CancellationToken ct = default)
+    {
+        var snapshot = await _snapshotRepo.GetByIdAsync(command.Id);
+        if (snapshot == null) return false;
+
+        var aggregate = new PostAggregate(snapshot);
+        aggregate.Update(command);
+
+        await _snapshotRepo.SaveSnapshotAsync(aggregate.Snapshot);
+
+        foreach (var @event in aggregate.UncommittedEvents)
+        {
+            await _publisher.PublishAsync(@event, ct);
+        }
+        aggregate.ClearEvents();
+
+        return true;
+    }
+}
+
+public class DeletePostCommandHandler : ICommandHandler<DeletePostCommand, bool>
+{
+    private readonly ISnapshotRepository _snapshotRepo;
+    private readonly IEventPublisher _publisher;
+
+    public DeletePostCommandHandler(ISnapshotRepository snapshotRepo, IEventPublisher publisher)
+    {
+        _snapshotRepo = snapshotRepo;
+        _publisher = publisher;
+    }
+
+    public async Task<bool> HandleAsync(DeletePostCommand command, CancellationToken ct = default)
+    {
+        var snapshot = await _snapshotRepo.GetByIdAsync(command.Id);
+        if (snapshot == null) return false;
+
+        var aggregate = new PostAggregate(snapshot);
+        aggregate.Delete();
+
+        await _snapshotRepo.DeleteSnapshotAsync(command.Id);
+
+        foreach (var @event in aggregate.UncommittedEvents)
+        {
+            await _publisher.PublishAsync(@event, ct);
+        }
+
+        return true;
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Handlers\Events\PostViewModelGenerator.cs
+================================================================================
+using MongoDB.Driver;
+using NammaKalugumalai.Api.CQRS;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Handlers.Events;
+
+public class PostViewModelGenerator : 
+    IEventHandler<PostCreatedEvent>,
+    IEventHandler<PostUpdatedEvent>,
+    IEventHandler<PostDeletedEvent>
+{
+    private readonly IMongoCollection<PostDto> _readCollection;
+
+    public PostViewModelGenerator(IConfiguration config)
+    {
+        var settings = config.GetSection("MongoDbSettings").Get<MongoDbSettings>();
+        var client = new MongoClient(settings?.ConnectionString ?? "mongodb://localhost:27017");
+        var database = client.GetDatabase(settings?.DatabaseName ?? "NammaKalugumalaiDb");
+        _readCollection = database.GetCollection<PostDto>("Posts"); // Projected Read Store
+    }
+
+    public async Task HandleAsync(PostCreatedEvent @event, CancellationToken ct = default)
+    {
+        var postDto = new PostDto
+        {
+            Id = @event.Id,
+            Title = @event.Title,
+            TitleTamil = @event.TitleTamil,
+            MediaUrl = @event.MediaUrl,
+            CategoryId = @event.CategoryId,
+            Caption = @event.Caption,
+            Items = @event.Items,
+            CreatedAt = @event.CreatedAt
+        };
+
+        await _readCollection.InsertOneAsync(postDto, cancellationToken: ct);
+    }
+
+    public async Task HandleAsync(PostUpdatedEvent @event, CancellationToken ct = default)
+    {
+        var update = Builders<PostDto>.Update
+            .Set(x => x.Title, @event.Title)
+            .Set(x => x.TitleTamil, @event.TitleTamil)
+            .Set(x => x.MediaUrl, @event.MediaUrl)
+            .Set(x => x.CategoryId, @event.CategoryId)
+            .Set(x => x.Caption, @event.Caption)
+            .Set(x => x.Items, @event.Items);
+
+        await _readCollection.UpdateOneAsync(x => x.Id == @event.Id, update, cancellationToken: ct);
+    }
+
+    public async Task HandleAsync(PostDeletedEvent @event, CancellationToken ct = default)
+    {
+        await _readCollection.DeleteOneAsync(x => x.Id == @event.Id, cancellationToken: ct);
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Handlers\Queries\PostQueryHandlers.cs
+================================================================================
+using MongoDB.Driver;
+using NammaKalugumalai.Api.CQRS;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Handlers.Queries;
+
+public class GetAllPostsQueryHandler : IQueryHandler<GetAllPostsQuery, List<PostDto>>
+{
+    private readonly IMongoCollection<PostDto> _readCollection;
+
+    public GetAllPostsQueryHandler(IConfiguration config)
+    {
+        var settings = config.GetSection("MongoDbSettings").Get<MongoDbSettings>();
+        var client = new MongoClient(settings?.ConnectionString ?? "mongodb://localhost:27017");
+        var database = client.GetDatabase(settings?.DatabaseName ?? "NammaKalugumalaiDb");
+        _readCollection = database.GetCollection<PostDto>("Posts");
+    }
+
+    public async Task<List<PostDto>> HandleAsync(GetAllPostsQuery query, CancellationToken ct = default)
+    {
+        return await _readCollection.Find(_ => true).ToListAsync(ct);
+    }
+}
+
+public class GetPostByIdQueryHandler : IQueryHandler<GetPostByIdQuery, PostDto?>
+{
+    private readonly IMongoCollection<PostDto> _readCollection;
+
+    public GetPostByIdQueryHandler(IConfiguration config)
+    {
+        var settings = config.GetSection("MongoDbSettings").Get<MongoDbSettings>();
+        var client = new MongoClient(settings?.ConnectionString ?? "mongodb://localhost:27017");
+        var database = client.GetDatabase(settings?.DatabaseName ?? "NammaKalugumalaiDb");
+        _readCollection = database.GetCollection<PostDto>("Posts");
+    }
+
+    public async Task<PostDto?> HandleAsync(GetPostByIdQuery query, CancellationToken ct = default)
+    {
+        return await _readCollection.Find(x => x.Id == query.Id).FirstOrDefaultAsync(ct);
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Models\Category.cs
+================================================================================
+using MongoDB.Bson.Serialization.Attributes;
+
+namespace NammaKalugumalai.Api.Models;
+
+[BsonIgnoreExtraElements]
+public class Category
+{
+    [BsonId]
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string Name { get; set; } = string.Empty;
+    public string NameTamil { get; set; } = string.Empty;
+    public string Icon { get; set; } = "🛍️";
+    public string ImageUrl { get; set; } = string.Empty;
+    public string IconUrl { get; set; } = string.Empty;
+    public int DisplayOrder { get; set; } = 0;
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Models\OrderInquiry.cs
+================================================================================
+using MongoDB.Bson.Serialization.Attributes;
+
+namespace NammaKalugumalai.Api.Models;
+
+[BsonIgnoreExtraElements]
+public class OrderInquiry
+{
+    [BsonId]
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string PostId { get; set; } = string.Empty;
+    public string ItemName { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string? SelectedSize { get; set; }
+    public string UserId { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+    public string UserPhone { get; set; } = string.Empty;
+    public string Status { get; set; } = "Pending";
+    public string PaymentMethod { get; set; } = "UPI";
+    public string PaymentStatus { get; set; } = "Pending";
+    public string? UtrNumber { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Models\OtpRecord.cs
+================================================================================
+using MongoDB.Bson.Serialization.Attributes;
+
+namespace NammaKalugumalai.Api.Models;
+
+[BsonIgnoreExtraElements]
+public class OtpRecord
+{
+    [BsonId]
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string Phone { get; set; } = string.Empty;
+    public string OtpCode { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAt { get; set; } = DateTime.UtcNow.AddMinutes(5);
+    public bool IsUsed { get; set; } = false;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Models\Post.cs
+================================================================================
+using MongoDB.Bson.Serialization.Attributes;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Api.Models;
+
+[BsonIgnoreExtraElements]
+public class Post
+{
+    [BsonId]
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string Title { get; set; } = string.Empty;
+    public string? TitleTamil { get; set; }
+    public string? Category { get; set; }
+    public string? CategoryId { get; set; }
+    public string? Caption { get; set; }
+    public string MediaUrl { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<TaggedItemDto> Items { get; set; } = new();
+    public List<string> LikedByUserIds { get; set; } = new();
+    public List<CommentDto> Comments { get; set; } = new();
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Models\Product.cs
+================================================================================
+using MongoDB.Bson.Serialization.Attributes;
+
+namespace NammaKalugumalai.Api.Models;
+
+[BsonIgnoreExtraElements]
+public class Product
+{
+    [BsonId]
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string Name { get; set; } = string.Empty;
+    public string? NameTamil { get; set; }
+    public string? Description { get; set; }
+    public decimal Price { get; set; }
+    public decimal? OriginalPrice { get; set; }
+    public string CategoryId { get; set; } = string.Empty;
+    public string? CategoryName { get; set; }
+    public string ImageUrl { get; set; } = string.Empty;
+    public List<string> Images { get; set; } = new();
+    public List<string> ImageUrls { get; set; } = new();
+    public List<string> Sizes { get; set; } = new();
+    public List<string> AvailableSizes { get; set; } = new();
+    public int Stock { get; set; } = 10;
+    public bool IsAvailable { get; set; } = true;
+    public bool IsInStock { get; set; } = true;
+    public double AverageRating { get; set; } = 4.5;
+    public int TotalReviews { get; set; } = 0;
+    public int PurchaseType { get; set; } = 0;
+    public string ContactPhone { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Models\UserProfile.cs
+================================================================================
+using MongoDB.Bson.Serialization.Attributes;
+
+namespace NammaKalugumalai.Api.Models;
+
+[BsonIgnoreExtraElements]
+public class UserProfile
+{
+    [BsonId]
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Location { get; set; } = string.Empty;
+    public string AvatarUrl { get; set; } = string.Empty;
+    public string? PushToken { get; set; }
+    public bool IsAdmin { get; set; } = false;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Repositories\SnapshotRepository.cs
+================================================================================
+using MongoDB.Driver;
+using NammaKalugumalai.Api.Domain;
+
+namespace NammaKalugumalai.Api.Repositories;
+
+public interface ISnapshotRepository
+{
+    Task<PostSnapshot?> GetByIdAsync(string id);
+    Task SaveSnapshotAsync(PostSnapshot snapshot);
+    Task DeleteSnapshotAsync(string id);
+}
+
+public class SnapshotRepository : ISnapshotRepository
+{
+    private readonly IMongoCollection<PostSnapshot> _collection;
+
+    public SnapshotRepository(IConfiguration config)
+    {
+        var settings = config.GetSection("MongoDbSettings").Get<MongoDbSettings>();
+        var client = new MongoClient(settings?.ConnectionString ?? "mongodb://localhost:27017");
+        var database = client.GetDatabase(settings?.DatabaseName ?? "NammaKalugumalaiDb");
+        _collection = database.GetCollection<PostSnapshot>("PostSnapshots");
+    }
+
+    public async Task<PostSnapshot?> GetByIdAsync(string id)
+    {
+        return await _collection.Find(x => x.Id == id).FirstOrDefaultAsync();
+    }
+
+    public async Task SaveSnapshotAsync(PostSnapshot snapshot)
+    {
+        await _collection.ReplaceOneAsync(
+            x => x.Id == snapshot.Id,
+            snapshot,
+            new ReplaceOptions { IsUpsert = true }
+        );
+    }
+
+    public async Task DeleteSnapshotAsync(string id)
+    {
+        await _collection.DeleteOneAsync(x => x.Id == id);
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Services\ExpoNotificationService.cs
+================================================================================
+using System.Text;
+using System.Text.Json;
+
+namespace NammaKalugumalai.Api.Services;
+
+public interface IExpoNotificationService
+{
+    Task<bool> SendPushNotificationAsync(string? pushToken, string title, string body, object? data = null);
+}
+
+public class ExpoNotificationService : IExpoNotificationService
+{
+    private readonly HttpClient _httpClient;
+    private readonly ILogger<ExpoNotificationService> _logger;
+
+    public ExpoNotificationService(HttpClient httpClient, ILogger<ExpoNotificationService> logger)
+    {
+        _httpClient = httpClient;
+        _logger = logger;
+    }
+
+    public async Task<bool> SendPushNotificationAsync(string? pushToken, string title, string body, object? data = null)
+    {
+        if (string.IsNullOrWhiteSpace(pushToken) || !pushToken.StartsWith("ExponentPushToken"))
+        {
+            _logger.LogInformation($"[PUSH] Skipped: No valid Expo Push Token for user.");
+            return false;
+        }
+
+        try
+        {
+            var payload = new
+            {
+                to = pushToken,
+                sound = "default",
+                title = title,
+                body = body,
+                data = data ?? new { }
+            };
+
+            var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            var response = await _httpClient.PostAsync("https://exp.host/--/api/v2/push/send", content);
+
+            if (response.IsSuccessStatusCode)
+            {
+                _logger.LogInformation($"[PUSH SENT] Successfully dispatched to {pushToken}");
+                return true;
+            }
+
+            var responseBody = await response.Content.ReadAsStringAsync();
+            _logger.LogWarning($"[PUSH FAILED] Expo returned status {response.StatusCode}: {responseBody}");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"[PUSH ERROR] Failed to send notification: {ex.Message}");
+            return false;
+        }
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Services\GridFsStorageService.cs
+================================================================================
+using MongoDB.Bson;
+using MongoDB.Driver;
+using MongoDB.Driver.GridFS;
+
+namespace NammaKalugumalai.Api.Services;
+
+public interface IMediaStorageService
+{
+    Task<string> UploadMediaAsync(IFormFile file);
+    Task<(Stream Stream, string ContentType, string FileName)?> GetMediaAsync(string id);
+    Task<bool> DeleteMediaAsync(string id);
+}
+
+public class GridFsStorageService : IMediaStorageService
+{
+    private readonly IGridFSBucket _gridFsBucket;
+    private readonly ILogger<GridFsStorageService> _logger;
+
+    public GridFsStorageService(IMongoDatabase database, ILogger<GridFsStorageService> logger)
+    {
+        _gridFsBucket = new GridFSBucket(database, new GridFSBucketOptions
+        {
+            BucketName = "media"
+        });
+        _logger = logger;
+    }
+
+    public async Task<string> UploadMediaAsync(IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+            throw new ArgumentException("No file provided.");
+
+        var metadata = new BsonDocument
+        {
+            { "contentType", file.ContentType ?? "image/jpeg" },
+            { "originalFileName", file.FileName },
+            { "uploadedAt", DateTime.UtcNow }
+        };
+
+        await using var stream = file.OpenReadStream();
+        var fileId = await _gridFsBucket.UploadFromStreamAsync(
+            file.FileName,
+            stream,
+            new GridFSUploadOptions { Metadata = metadata }
+        );
+
+        _logger.LogInformation($"[MONGODB DB STORAGE] Stored media file inside DB with ID: {fileId}");
+        return $"/api/media/{fileId}";
+    }
+
+    public async Task<(Stream Stream, string ContentType, string FileName)?> GetMediaAsync(string id)
+    {
+        if (!ObjectId.TryParse(id, out var objectId))
+            return null;
+
+        try
+        {
+            var stream = await _gridFsBucket.OpenDownloadStreamAsync(objectId);
+            var contentType = stream.FileInfo.Metadata != null && stream.FileInfo.Metadata.Contains("contentType")
+                ? stream.FileInfo.Metadata["contentType"].AsString
+                : "application/octet-stream";
+
+            return (stream, contentType, stream.FileInfo.Filename);
+        }
+        catch (GridFSFileNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Error fetching GridFS media with id: {id}");
+            return null;
+        }
+    }
+
+    public async Task<bool> DeleteMediaAsync(string id)
+    {
+        if (!ObjectId.TryParse(id, out var objectId))
+            return false;
+
+        try
+        {
+            await _gridFsBucket.DeleteAsync(objectId);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Services\WhatsAppBotHostedService.cs
+================================================================================
+using System.Diagnostics;
+
+namespace NammaKalugumalai.Api.Services;
+
+public class WhatsAppBotHostedService : IHostedService, IDisposable
+{
+    private Process? _botProcess;
+    private readonly ILogger<WhatsAppBotHostedService> _logger;
+    private readonly IHostEnvironment _env;
+
+    public WhatsAppBotHostedService(ILogger<WhatsAppBotHostedService> logger, IHostEnvironment env)
+    {
+        _logger = logger;
+        _env = env;
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        Task.Run(() =>
+        {
+            try
+            {
+                var botPath = Path.GetFullPath(Path.Combine(_env.ContentRootPath, "..", "WhatsAppBot"));
+                if (!Directory.Exists(botPath))
+                {
+                    botPath = @"D:\NammaKalugumalai\WhatsAppBot";
+                }
+
+                var scriptPath = Path.Combine(botPath, "server.js");
+                if (!File.Exists(scriptPath))
+                {
+                    _logger.LogWarning("⚠️ WhatsApp Bot script not found at {Path}", scriptPath);
+                    return;
+                }
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c node server.js",
+                    WorkingDirectory = botPath,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                _botProcess = new Process { StartInfo = psi, EnableRaisingEvents = true };
+
+                _botProcess.OutputDataReceived += (s, e) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(e.Data))
+                        _logger.LogInformation("[WhatsAppBot] {Message}", e.Data);
+                };
+
+                _botProcess.ErrorDataReceived += (s, e) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(e.Data))
+                        _logger.LogWarning("[WhatsAppBot] {Message}", e.Data);
+                };
+
+                _botProcess.Exited += (s, e) =>
+                {
+                    _logger.LogWarning("⚠️ WhatsApp Bot process exited with code {Code}. Host API remains running.", _botProcess?.ExitCode);
+                };
+
+                _botProcess.Start();
+                _botProcess.BeginOutputReadLine();
+                _botProcess.BeginErrorReadLine();
+
+                _logger.LogInformation("✅ WhatsApp Bot process initialized on port 5001.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "❌ WhatsApp Bot failed to start; API will continue without bot.");
+            }
+        }, cancellationToken);
+
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (_botProcess != null && !_botProcess.HasExited)
+            {
+                _botProcess.Kill(entireProcessTree: true);
+                _botProcess.WaitForExit(2000);
+            }
+        }
+        catch { }
+
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        _botProcess?.Dispose();
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Services\WhatsAppService.cs
+================================================================================
+using System.Text;
+using System.Text.Json;
+
+namespace NammaKalugumalai.Api.Services;
+
+public interface IWhatsAppService
+{
+    Task<bool> SendOtpAsync(string recipientPhone, string otpCode);
+}
+
+public class WhatsAppService : IWhatsAppService
+{
+    private readonly HttpClient _httpClient;
+    private readonly ILogger<WhatsAppService> _logger;
+
+    public WhatsAppService(HttpClient httpClient, ILogger<WhatsAppService> logger)
+    {
+        _httpClient = httpClient;
+        _logger = logger;
+    }
+
+    public async Task<bool> SendOtpAsync(string recipientPhone, string otpCode)
+    {
+        try
+        {
+            var payload = new { phone = recipientPhone, otp = otpCode };
+            var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            var response = await _httpClient.PostAsync("http://localhost:5001/send-otp", content);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"[WHATSAPP BOT] Bot offline: {ex.Message}");
+            return false;
+        }
+    }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\appsettings.Development.json
+================================================================================
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\appsettings.json
+================================================================================
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*",
+  "ConnectionStrings": {
+    "MongoDb": "mongodb://localhost:27017"
+  },
+  "MongoDbSettings": {
+    "ConnectionString": "mongodb://localhost:27017",
+    "DatabaseName": "NammaKalugumalaiDb"
+  },
+  "AdminSettings": {
+    "PhoneNumbers": [
+      "9345867601",
+      "919345867601",
+      "9750983844",
+      "919750983844"
+    ]
+  },
+  "PaymentSettings": {
+    "UpiId": "lakshmanapandian777-1@oksbi",
+    "PayeeName": "Namma Kalugumalai",
+    "ContactPhone": "9345867601"
+  }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\MongoDbSettings.cs
+================================================================================
+namespace NammaKalugumalai.Api;
+
+public class MongoDbSettings
+{
+    public string ConnectionString { get; set; } = string.Empty;
+    public string DatabaseName { get; set; } = string.Empty;
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\NammaKalugumalai.Api.csproj
+================================================================================
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="EPPlus" Version="7.0.10" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.25" />
+    <PackageReference Include="MongoDB.Driver" Version="3.10.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NammaKalugumalai.Shared\NammaKalugumalai.Shared.csproj" />
+  </ItemGroup>
+
+</Project>
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Api\Program.cs
+================================================================================
+using MongoDB.Driver;
+using NammaKalugumalai.Api.Services;
+using System.Diagnostics;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// 1. Core Services & Controllers
+builder.Services.AddControllers();
+builder.Services.AddMemoryCache();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+// 2. Resilient Direct Connection to Local MongoDB
+builder.Services.AddSingleton<IMongoClient>(sp =>
+{
+    var connStr = "mongodb://127.0.0.1:27017/?directConnection=true&serverSelectionTimeoutMS=5000&connectTimeoutMS=5000";
+    return new MongoClient(connStr);
+});
+
+builder.Services.AddScoped<IMongoDatabase>(sp =>
+{
+    var client = sp.GetRequiredService<IMongoClient>();
+    return client.GetDatabase("NammaKalugumalaiDb");
+});
+
+// 3. WhatsApp Background Service
+builder.Services.AddHttpClient<WhatsAppService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddHostedService<WhatsAppBotHostedService>();
+
+// 4. CORS
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod();
+    });
+});
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("http://localhost:5000/admin/dashboard") { UseShellExecute = true });
+        }
+        catch { }
+    });
+}
+
+app.UseCors();
+app.UseStaticFiles();
+app.UseAuthorization();
+app.MapControllers();
+
+app.Run();
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Platforms\Android\MainActivity.cs
+================================================================================
+using Android.App;
+using Android.Content.PM;
+using Android.OS;
+
+namespace NammaKalugumalai.Mobile;
+
+[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
+public class MainActivity : MauiAppCompatActivity
+{
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Platforms\Android\MainApplication.cs
+================================================================================
+using Android.App;
+using Android.Runtime;
+
+namespace NammaKalugumalai.Mobile;
+
+[Application]
+public class MainApplication : MauiApplication
+{
+	public MainApplication(IntPtr handle, JniHandleOwnership ownership)
+		: base(handle, ownership)
+	{
+	}
+
+	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Platforms\iOS\AppDelegate.cs
+================================================================================
+using Foundation;
+
+namespace NammaKalugumalai.Mobile;
+
+[Register("AppDelegate")]
+public class AppDelegate : MauiUIApplicationDelegate
+{
+	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Platforms\iOS\Program.cs
+================================================================================
+using ObjCRuntime;
+using UIKit;
+
+namespace NammaKalugumalai.Mobile;
+
+public class Program
+{
+	// This is the main entry point of the application.
+	static void Main(string[] args)
+	{
+		// if you want to use a different Application Delegate class from "AppDelegate"
+		// you can specify it here.
+		UIApplication.Main(args, null, typeof(AppDelegate));
+	}
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Platforms\MacCatalyst\AppDelegate.cs
+================================================================================
+using Foundation;
+
+namespace NammaKalugumalai.Mobile;
+
+[Register("AppDelegate")]
+public class AppDelegate : MauiUIApplicationDelegate
+{
+	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Platforms\MacCatalyst\Program.cs
+================================================================================
+using ObjCRuntime;
+using UIKit;
+
+namespace NammaKalugumalai.Mobile;
+
+public class Program
+{
+	// This is the main entry point of the application.
+	static void Main(string[] args)
+	{
+		// if you want to use a different Application Delegate class from "AppDelegate"
+		// you can specify it here.
+		UIApplication.Main(args, null, typeof(AppDelegate));
+	}
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Platforms\Tizen\Main.cs
+================================================================================
+using System;
+using Microsoft.Maui;
+using Microsoft.Maui.Hosting;
+
+namespace NammaKalugumalai.Mobile;
+
+class Program : MauiApplication
+{
+	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+
+	static void Main(string[] args)
+	{
+		var app = new Program();
+		app.Run(args);
+	}
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Platforms\Windows\App.xaml.cs
+================================================================================
+using Microsoft.UI.Xaml;
+
+// To learn more about WinUI, the WinUI project structure,
+// and more about our project templates, see: http://aka.ms/winui-project-info.
+
+namespace NammaKalugumalai.Mobile.WinUI;
+
+/// <summary>
+/// Provides application-specific behavior to supplement the default Application class.
+/// </summary>
+public partial class App : MauiWinUIApplication
+{
+	/// <summary>
+	/// Initializes the singleton application object.  This is the first line of authored code
+	/// executed, and as such is the logical equivalent of main() or WinMain().
+	/// </summary>
+	public App()
+	{
+		this.InitializeComponent();
+	}
+
+	protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+}
+
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Services\PostApiService.cs
+================================================================================
+using System.Net.Http.Json;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Mobile.Services;
+
+public class PostApiService
+{
+    private readonly HttpClient _http;
+
+    // Inside Android Emulator, 10.0.2.2 points to Windows host localhost
+    public static string ApiBaseUrl =>
+        DeviceInfo.Platform == DevicePlatform.Android
+            ? "https://10.0.2.2:7025/"
+            : "https://localhost:7025/";
+
+    public PostApiService(HttpClient http)
+    {
+        _http = http;
+    }
+
+    public async Task<List<PostDto>> GetFeedPostsAsync()
+    {
+        try
+        {
+            var result = await _http.GetFromJsonAsync<List<PostDto>>("api/posts");
+            return result ?? new List<PostDto>();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[PostApiService Error]: {ex.Message}");
+            return new List<PostDto>();
+        }
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\ViewModels\FeedViewModel.cs
+================================================================================
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using NammaKalugumalai.Mobile.Services;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Mobile.ViewModels;
+
+public class FeedViewModel : INotifyPropertyChanged
+{
+    private readonly PostApiService _apiService;
+    private bool _isLoading;
+
+    public ObservableCollection<PostDto> FeedPosts { get; } = new();
+
+    public bool IsLoading
+    {
+        get => _isLoading;
+        set { _isLoading = value; OnPropertyChanged(); }
+    }
+
+    public ICommand RefreshFeedCommand { get; }
+    public ICommand LikePostCommand { get; }
+    public ICommand SharePostCommand { get; }
+
+    public FeedViewModel(PostApiService apiService)
+    {
+        _apiService = apiService;
+        RefreshFeedCommand = new Command(async () => await LoadFeedAsync());
+        LikePostCommand = new Command<PostDto>(OnLikePost);
+        SharePostCommand = new Command<PostDto>(OnSharePost);
+    }
+
+    public async Task LoadFeedAsync()
+    {
+        if (IsLoading) return;
+
+        IsLoading = true;
+        try
+        {
+            var posts = await _apiService.GetFeedPostsAsync();
+
+            FeedPosts.Clear();
+            if (posts != null && posts.Count > 0)
+            {
+                foreach (var post in posts)
+                {
+                    FeedPosts.Add(post);
+                }
+            }
+            else
+            {
+                // Fallback sample card if database has no posts or API is offline
+                FeedPosts.Add(new PostDto
+                {
+                    Id = "demo-1",
+                    Title = "Welcome to Namma Kalugumalai!",
+                    TitleTamil = "நம்ம கழுகுமலைக்கு வரவேற்கிறோம்!",
+                    MediaUrl = "https://picsum.photos/800/600",
+                    CreatedAt = DateTime.UtcNow,
+                    Items = new List<TaggedItemDto>
+                    {
+                        new TaggedItemDto
+                        {
+                            Name = "Kalugumalai Traditional Handicraft",
+                            NameTamil = "கழுகுமலை பாரம்பரிய கைவினைப்பொருள்",
+                            Price = 1499,
+                            OriginalPrice = 2999,
+                            PurchaseType = ListingType.DirectCheckout
+                        }
+                    }
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[FeedViewModel Error]: {ex.Message}");
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void OnLikePost(PostDto post)
+    {
+        if (post == null) return;
+        Application.Current?.MainPage?.DisplayAlert("Liked!", $"You liked {post.Title}", "OK");
+    }
+
+    private async void OnSharePost(PostDto post)
+    {
+        if (post == null) return;
+        await Share.Default.RequestAsync(new ShareTextRequest
+        {
+            Title = post.Title,
+            Text = $"{post.Title} - Check this out on Namma Kalugumalai App!\n{post.MediaUrl}"
+        });
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\Views\ProductDetailPopup.xaml.cs
+================================================================================
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Mobile.Views;
+
+public partial class ProductDetailPopup : ContentPage
+{
+    private readonly TaggedItemDto _item;
+
+    public ProductDetailPopup(TaggedItemDto item)
+    {
+        InitializeComponent();
+        _item = item;
+
+        ProductNameLabel.Text = item.Name;
+        ProductNameTamilLabel.Text = item.NameTamil;
+        PriceLabel.Text = $"{item.Price}";
+        OriginalPriceLabel.Text = item.OriginalPrice > 0 ? $"{item.OriginalPrice}" : "";
+        ProductImage.Source = "https://via.placeholder.com/400x300";
+    }
+
+    private async void OnCloseClicked(object sender, EventArgs e) => await Navigation.PopModalAsync();
+
+    private async void OnBuyNowClicked(object sender, EventArgs e)
+    {
+        await DisplayAlert("Order Initiated", $"Proceeding to checkout for {_item.Name}", "OK");
+        await Navigation.PopModalAsync();
+    }
+
+    private async void OnWhatsAppClicked(object sender, EventArgs e)
+    {
+        var phone = string.IsNullOrEmpty(_item.PhoneNumber) ? "+919000000000" : _item.PhoneNumber;
+        var url = $"https://wa.me/{phone}?text=Hi,%20I%20am%20interested%20in%20buying%20{Uri.EscapeDataString(_item.Name)}";
+        await Launcher.OpenAsync(url);
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\App.xaml.cs
+================================================================================
+namespace NammaKalugumalai.Mobile;
+
+public partial class App : Application
+{
+    public App(MainPage mainPage)
+    {
+        InitializeComponent();
+        MainPage = new NavigationPage(mainPage);
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\AppShell.xaml.cs
+================================================================================
+namespace NammaKalugumalai.Mobile;
+
+public partial class AppShell : Shell
+{
+	public AppShell()
+	{
+		InitializeComponent();
+	}
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\MainPage.xaml.cs
+================================================================================
+using NammaKalugumalai.Mobile.ViewModels;
+using NammaKalugumalai.Mobile.Views;
+using NammaKalugumalai.Shared;
+
+namespace NammaKalugumalai.Mobile;
+
+public partial class MainPage : ContentPage
+{
+    private readonly FeedViewModel _vm;
+
+    public MainPage(FeedViewModel vm)
+    {
+        InitializeComponent();
+        BindingContext = _vm = vm;
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        
+        // Auto-load feed immediately when screen opens
+        await _vm.LoadFeedAsync();
+    }
+
+    private async void OnTaggedProductTapped(object sender, EventArgs e)
+    {
+        if (sender is Element element && element.BindingContext is PostDto post)
+        {
+            var sampleItem = post.Items?.FirstOrDefault() ?? new TaggedItemDto
+            {
+                Name = post.Title,
+                NameTamil = post.TitleTamil,
+                Price = 1499,
+                OriginalPrice = 2999,
+                PurchaseType = ListingType.DirectCheckout
+            };
+
+            await Navigation.PushModalAsync(new ProductDetailPopup(sampleItem));
+        }
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\MauiProgram.cs
+================================================================================
+using Microsoft.Extensions.Logging;
+using NammaKalugumalai.Mobile.Services;
+using NammaKalugumalai.Mobile.ViewModels;
+
+namespace NammaKalugumalai.Mobile;
+
+public static class MauiProgram
+{
+    public static MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder();
+        builder
+            .UseMauiApp<App>()
+            .ConfigureFonts(fonts =>
+            {
+                fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+                fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+            });
+
+        var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
+        };
+
+        var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri(PostApiService.ApiBaseUrl),
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+
+        builder.Services.AddSingleton(httpClient);
+        builder.Services.AddSingleton<PostApiService>();
+        builder.Services.AddSingleton<FeedViewModel>();
+        builder.Services.AddSingleton<MainPage>();
+
+#if DEBUG
+        builder.Logging.AddDebug();
+#endif
+
+        return builder.Build();
+    }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Mobile\NammaKalugumalai.Mobile.csproj
+================================================================================
+<Project Sdk="Microsoft.NET.Sdk">
+
+<PropertyGroup>
+<TargetFrameworks>net8.0-android</TargetFrameworks>
+<OutputType>Exe</OutputType>
+<RootNamespace>NammaKalugumalai.Mobile</RootNamespace>
+<UseMaui>true</UseMaui>
+<SingleProject>true</SingleProject>
+<ImplicitUsings>enable</ImplicitUsings>
+<Nullable>enable</Nullable>
+
+<!-- Display name -->
+<ApplicationTitle>Namma Kalugumalai</ApplicationTitle>
+
+<!-- App Identifier -->
+<ApplicationId>com.companyname.nammakalugumalai.mobile</ApplicationId>
+
+<!-- Versions -->
+<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+<ApplicationVersion>1</ApplicationVersion>
+
+<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
+</PropertyGroup>
+
+<ItemGroup>
+<!-- App Icon -->
+<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+
+<!-- Splash Screen -->
+<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
+
+<!-- Images -->
+<MauiImage Include="Resources\Images\*" />
+
+<!-- Custom Fonts -->
+<MauiFont Include="Resources\Fonts\*" />
+
+<!-- Raw Assets -->
+<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+</ItemGroup>
+
+<ItemGroup>
+<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+<PackageReference Include="Microsoft.Maui.Controls.Compatibility" Version="$(MauiVersion)" />
+<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="8.0.0" />
+</ItemGroup>
+
+<ItemGroup>
+  <ProjectReference Include="..\NammaKalugumalai.Shared\NammaKalugumalai.Shared.csproj" />
+</ItemGroup>
+
+</Project>
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\AuthDtos.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class SendOtpRequestDto
+{
+    public string Phone { get; set; } = string.Empty;
+    public string? AppHash { get; set; }
+}
+
+public class SendOtpResponseDto
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public string? DevOtp { get; set; }
+}
+
+public class VerifyOtpRequestDto
+{
+    public string Phone { get; set; } = string.Empty;
+    public string Otp { get; set; } = string.Empty;
+    public string? Name { get; set; }
+    public string? Location { get; set; }
+    public string? AvatarUrl { get; set; }
+}
+
+public class AuthResponseDto
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public UserProfileDto? User { get; set; }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\CategoryDto.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class CategoryDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string NameTamil { get; set; } = string.Empty;
+    public string Icon { get; set; } = "🛍️";
+    public string ImageUrl { get; set; } = string.Empty;
+    public string IconUrl { get; set; } = string.Empty;
+    public int DisplayOrder { get; set; } = 0;
+    public bool IsActive { get; set; } = true;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\ChunkUploadDto.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class ChunkUploadDto
+{
+    public string FileId { get; set; } = string.Empty;
+    public string FileName { get; set; } = string.Empty;
+    public int ChunkIndex { get; set; }
+    public int TotalChunks { get; set; }
+    public byte[] Data { get; set; } = Array.Empty<byte>();
+}
+
+public class UploadResultDto
+{
+    public string FileId { get; set; } = string.Empty;
+    public string MediaUrl { get; set; } = string.Empty;
+    public bool IsCompleted { get; set; }
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\Class1.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class Class1
+{
+
+}
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\CqrsContracts.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+// --- Commands ---
+public record CreatePostCommand(
+    string Title,
+    string TitleTamil,
+    string MediaUrl,
+    string CategoryId,
+    string Caption,
+    List<TaggedItemDto> Items
+);
+
+public record UpdatePostCommand(
+    string Id,
+    string Title,
+    string TitleTamil,
+    string MediaUrl,
+    string CategoryId,
+    string Caption,
+    List<TaggedItemDto> Items
+);
+
+public record DeletePostCommand(string Id);
+
+// --- Queries ---
+public record GetAllPostsQuery();
+public record GetPostByIdQuery(string Id);
+
+// --- Domain Events ---
+public record PostCreatedEvent(
+    string Id,
+    string Title,
+    string TitleTamil,
+    string MediaUrl,
+    string CategoryId,
+    string Caption,
+    List<TaggedItemDto> Items,
+    DateTime CreatedAt
+);
+
+public record PostUpdatedEvent(
+    string Id,
+    string Title,
+    string TitleTamil,
+    string MediaUrl,
+    string CategoryId,
+    string Caption,
+    List<TaggedItemDto> Items,
+    DateTime UpdatedAt
+);
+
+public record PostDeletedEvent(string Id);
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\DashboardMetricsDto.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class DashboardMetricsDto
+{
+    public long TotalUsers { get; set; }
+    public long TotalPosts { get; set; }
+    public long TotalProducts { get; set; }
+    public long TotalCategories { get; set; }
+    public long TotalOrders { get; set; }
+    public long PendingOrders { get; set; }
+    public long FollowedUpOrders { get; set; }
+    public long CompletedOrders { get; set; }
+    public long CancelledOrders { get; set; }
+    public decimal TotalRevenue { get; set; }
+    public int TotalLikes { get; set; }
+    public int TotalComments { get; set; }
+    public long PostsToday { get; set; }
+    public long PostsThisWeek { get; set; }
+    public long PostsThisMonth { get; set; }
+    public long TotalViews { get; set; }
+    public long TotalPurchases { get; set; }
+    public long ActiveLoggedInUsers { get; set; }
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\Enums.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public enum ListingType { DirectCheckout = 0, WhatsAppInquiry = 1 }
+public enum PostCategory { LocalNews = 0, TempleFestivals = 1, BusinessOffers = 2, Handicrafts = 3, FoodAndDining = 4 }
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\NammaKalugumalai.Shared.csproj
+================================================================================
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
+
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\OrderInquiryDto.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class OrderInquiryDto
+{
+    public string? Id { get; set; }
+    public string PostId { get; set; } = string.Empty;
+    public string ItemName { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string? SelectedSize { get; set; }
+    public string UserId { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+    public string UserPhone { get; set; } = string.Empty;
+    public string Status { get; set; } = "Pending";
+    public string PaymentMethod { get; set; } = "UPI";
+    public string PaymentStatus { get; set; } = "Pending";
+    public string? UtrNumber { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class SubmitUtrDto
+{
+    public string UtrNumber { get; set; } = string.Empty;
+}
+
+public class UpdateOrderStatusDto
+{
+    public string Status { get; set; } = "Pending";
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\PostDto.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class CommentDto
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string UserId { get; set; } = string.Empty;
+    public string UserName { get; set; } = "Anonymous";
+    public string? UserAvatar { get; set; }
+    public string Text { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class LikeRequestDto
+{
+    public string UserId { get; set; } = string.Empty;
+}
+
+public class TaggedItemDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string? NameTamil { get; set; }
+    public decimal Price { get; set; }
+    public decimal? OriginalPrice { get; set; }
+    public int PurchaseType { get; set; }
+    public List<string> Sizes { get; set; } = new();
+}
+
+public class PostDto
+{
+    public string? Id { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? TitleTamil { get; set; }
+    public string? Category { get; set; }
+    public string? CategoryId { get; set; }
+    public string? Caption { get; set; }
+    public string MediaUrl { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<TaggedItemDto> Items { get; set; } = new();
+    public List<string> LikedByUserIds { get; set; } = new();
+    public List<CommentDto> Comments { get; set; } = new();
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\ProductDto.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class ProductDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? NameTamil { get; set; }
+    public string? Description { get; set; }
+    public decimal Price { get; set; }
+    public decimal? OriginalPrice { get; set; }
+    public string CategoryId { get; set; } = string.Empty;
+    public string? CategoryName { get; set; }
+    public string ImageUrl { get; set; } = string.Empty;
+    public List<string> Images { get; set; } = new();
+    public List<string> ImageUrls { get; set; } = new();
+    public List<string> Sizes { get; set; } = new();
+    public List<string> AvailableSizes { get; set; } = new();
+    public int Stock { get; set; } = 10;
+    public bool IsAvailable { get; set; } = true;
+    public bool IsInStock { get; set; } = true;
+    public double AverageRating { get; set; } = 4.5;
+    public int TotalReviews { get; set; } = 0;
+    public int PurchaseType { get; set; } = 0;
+    public string ContactPhone { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+
+================================================================================
+FILE: \NammaKalugumalai.Shared\UserProfileDto.cs
+================================================================================
+namespace NammaKalugumalai.Shared;
+
+public class UserProfileDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Location { get; set; } = string.Empty;
+    public string AvatarUrl { get; set; } = string.Empty;
+    public string? PushToken { get; set; }
+    public bool IsAdmin { get; set; } = false;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+

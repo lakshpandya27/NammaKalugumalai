@@ -1,0 +1,684 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Namma Kalugumalai - Admin Dashboard & Exports</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; font-family: system-ui, -apple-system, sans-serif; }
+        .sidebar { min-height: 100vh; background-color: #1a1d20; }
+        .nav-link { color: #adb5bd; cursor: pointer; border-radius: 6px; padding: 10px 15px; }
+        .nav-link.active, .nav-link:hover { color: #ffffff; background-color: #2b3035; }
+        .preview-img { width: 50px; height: 50px; object-fit: cover; border-radius: 6px; }
+        .card-stat { border: none; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar Navigation -->
+        <div class="col-md-2 sidebar p-3 text-white">
+            <h5 class="fw-bold mb-4 text-primary"><i class="bi bi-shield-lock-fill me-2"></i>Admin Panel</h5>
+            <ul class="nav flex-column gap-2">
+                <li class="nav-item">
+                    <a class="nav-link active" onclick="switchTab('dashboard')" id="tab-dashboard">
+                        <i class="bi bi-speedometer2 me-2"></i> Analytics & Overview
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" onclick="switchTab('posts')" id="tab-posts">
+                        <i class="bi bi-collection-play me-2"></i> Posts & Reels
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" onclick="switchTab('products')" id="tab-products">
+                        <i class="bi bi-bag-check me-2"></i> Products Catalog
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" onclick="switchTab('categories')" id="tab-categories">
+                        <i class="bi bi-tags me-2"></i> Categories
+                    </a>
+                </li>
+            </ul>
+        </div>
+
+        <!-- Main View -->
+        <div class="col-md-10 p-4">
+            
+            <!-- SECTION 1: ANALYTICS & DASHBOARD TABLES -->
+            <div id="section-dashboard">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h3 class="fw-bold mb-0">Dashboard Overview</h3>
+                    <a href="/api/export/dashboard" class="btn btn-success fw-bold">
+                        <i class="bi bi-file-earmark-excel me-1"></i> Export Full Dashboard (.xlsx)
+                    </a>
+                </div>
+
+                <!-- Metric Cards Widgets -->
+                <div class="row g-3 mb-5">
+                    <div class="col-md-4">
+                        <div class="card card-stat bg-primary text-white p-3 shadow-sm">
+                            <div class="text-white-50 small">Posts Created Today</div>
+                            <h2 class="fw-bold mb-0 mt-1" id="metric-today">0</h2>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card card-stat bg-success text-white p-3 shadow-sm">
+                            <div class="text-white-50 small">Posts Created This Week</div>
+                            <h2 class="fw-bold mb-0 mt-1" id="metric-week">0</h2>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card card-stat bg-info text-white p-3 shadow-sm">
+                            <div class="text-white-50 small">Posts Created This Month</div>
+                            <h2 class="fw-bold mb-0 mt-1" id="metric-month">0</h2>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Table 1: Posts Quick Table -->
+                <div class="card border-0 shadow-sm p-3 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold mb-0"><i class="bi bi-collection-play me-2 text-primary"></i>Recent Posts & Content</h5>
+                        <a href="/api/export/posts" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-file-earmark-excel me-1"></i> Export Posts (.xlsx)
+                        </a>
+                    </div>
+                    <table class="table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Media</th>
+                                <th>Title</th>
+                                <th>Tamil Title</th>
+                                <th>Category</th>
+                                <th>Created Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashPostsBody">
+                            <tr><td colspan="5" class="text-muted">Loading posts...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Table 2: Products Quick Table -->
+                <div class="card border-0 shadow-sm p-3 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold mb-0"><i class="bi bi-bag-check me-2 text-success"></i>Product Catalog</h5>
+                        <a href="/api/export/products" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-file-earmark-excel me-1"></i> Export Products (.xlsx)
+                        </a>
+                    </div>
+                    <table class="table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Image</th>
+                                <th>Name</th>
+                                <th>Tamil Name</th>
+                                <th>Price</th>
+                                <th>Category</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashProductsBody">
+                            <tr><td colspan="5" class="text-muted">Loading products...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Table 3: Categories Quick Table -->
+                <div class="card border-0 shadow-sm p-3 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold mb-0"><i class="bi bi-tags me-2 text-info"></i>Categories</h5>
+                        <a href="/api/export/categories" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-file-earmark-excel me-1"></i> Export Categories (.xlsx)
+                        </a>
+                    </div>
+                    <table class="table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Category Name</th>
+                                <th>Tamil Name</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashCategoriesBody">
+                            <tr><td colspan="2" class="text-muted">Loading categories...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+            </div>
+
+            <!-- SECTION 2: POSTS & REELS MANAGEMENT -->
+            <div id="section-posts" class="d-none">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h3 class="fw-bold">Manage Posts & Content</h3>
+                    <div>
+                        <a href="/api/export/posts" class="btn btn-outline-success me-2">
+                            <i class="bi bi-file-earmark-excel me-1"></i> Export (.xlsx)
+                        </a>
+                        <button class="btn btn-primary" onclick="openPostModal()">
+                            <i class="bi bi-plus-circle me-1"></i> Add New Post
+                        </button>
+                    </div>
+                </div>
+                <div class="card border-0 shadow-sm p-3">
+                    <table class="table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Media</th>
+                                <th>Title</th>
+                                <th>Tamil Title</th>
+                                <th>Category</th>
+                                <th>Created At</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="postsListBody">
+                            <tr><td colspan="6" class="text-muted">Loading posts...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SECTION 3: PRODUCTS CATALOG MANAGEMENT -->
+            <div id="section-products" class="d-none">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h3 class="fw-bold">E-Commerce Product Catalog</h3>
+                    <div>
+                        <a href="/api/export/products" class="btn btn-outline-success me-2">
+                            <i class="bi bi-file-earmark-excel me-1"></i> Export (.xlsx)
+                        </a>
+                        <button class="btn btn-primary" onclick="openProductModal()">
+                            <i class="bi bi-plus-circle me-1"></i> Add Product
+                        </button>
+                    </div>
+                </div>
+                <div class="card border-0 shadow-sm p-3">
+                    <table class="table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Image</th>
+                                <th>Name</th>
+                                <th>Tamil Name</th>
+                                <th>Price</th>
+                                <th>Category</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="productListBody">
+                            <tr><td colspan="6" class="text-muted">Loading products...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SECTION 4: CATEGORIES MANAGEMENT -->
+            <div id="section-categories" class="d-none">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h3 class="fw-bold">Categories Management</h3>
+                    <div>
+                        <a href="/api/export/categories" class="btn btn-outline-success me-2">
+                            <i class="bi bi-file-earmark-excel me-1"></i> Export (.xlsx)
+                        </a>
+                        <button class="btn btn-primary" onclick="openCategoryModal()">
+                            <i class="bi bi-plus-circle me-1"></i> Add Category
+                        </button>
+                    </div>
+                </div>
+                <div class="card border-0 shadow-sm p-3">
+                    <table class="table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Category Name</th>
+                                <th>Tamil Name</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="categoryListBody">
+                            <tr><td colspan="3" class="text-muted">Loading categories...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- Modal 1: Post Entry Modal -->
+<div class="modal fade" id="postModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Create New Post</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="postForm">
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Title (English)</label>
+                            <input type="text" id="postTitle" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Title (Tamil)</label>
+                            <input type="text" id="postTitleTamil" class="form-control">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Category</label>
+                            <select id="postCategorySelect" class="form-select"></select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Caption</label>
+                            <input type="text" id="postCaption" class="form-control">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Select Media File</label>
+                        <input type="file" id="postFileInput" class="form-control" accept="image/*,video/*">
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary mb-3" onclick="uploadPostMedia()">Upload Media File</button>
+                    <div id="postUploadStatus" class="small text-muted mb-2"></div>
+                    <input type="hidden" id="postMediaUrl">
+                    <div id="mediaPreview" class="mb-3"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" onclick="savePost()">Save Post</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 2: Product Entry Modal -->
+<div class="modal fade" id="productModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Add Product</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="productForm">
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Product Name (English)</label>
+                            <input type="text" id="prodName" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Product Name (Tamil)</label>
+                            <input type="text" id="prodNameTamil" class="form-control">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Selling Price ()</label>
+                            <input type="number" id="prodPrice" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Original Price ()</label>
+                            <input type="number" id="prodOriginalPrice" class="form-control">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Category</label>
+                            <select id="prodCategorySelect" class="form-select"></select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Choose Image</label>
+                        <input type="file" id="prodFileInput" class="form-control" accept="image/*">
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary mb-3" onclick="uploadProductImage()">Upload Image</button>
+                    <div id="prodUploadStatus" class="small text-muted mb-2"></div>
+                    <div id="prodImagePreviews" class="d-flex gap-2 mb-3"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" onclick="saveProduct()">Save Product</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 3: Category Entry Modal -->
+<div class="modal fade" id="categoryModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Add Category</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="categoryForm">
+                    <div class="mb-3">
+                        <label class="form-label">Category Name (English)</label>
+                        <input type="text" id="catName" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Category Name (Tamil)</label>
+                        <input type="text" id="catNameTamil" class="form-control">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" onclick="saveCategory()">Save Category</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    let postModalInstance, productModalInstance, categoryModalInstance;
+    let uploadedProductImageUrls = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        postModalInstance = new bootstrap.Modal(document.getElementById('postModal'));
+        productModalInstance = new bootstrap.Modal(document.getElementById('productModal'));
+        categoryModalInstance = new bootstrap.Modal(document.getElementById('categoryModal'));
+        
+        loadDashboardData();
+        loadCategories();
+    });
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
+        document.getElementById(`tab-${tabName}`).classList.add('active');
+
+        document.getElementById('section-dashboard').classList.add('d-none');
+        document.getElementById('section-posts').classList.add('d-none');
+        document.getElementById('section-products').classList.add('d-none');
+        document.getElementById('section-categories').classList.add('d-none');
+
+        document.getElementById(`section-${tabName}`).classList.remove('d-none');
+
+        if (tabName === 'dashboard') loadDashboardData();
+        if (tabName === 'posts') loadPosts();
+        if (tabName === 'products') loadProducts();
+        if (tabName === 'categories') loadCategories();
+    }
+
+    async function loadDashboardData() {
+        try {
+            const resMetrics = await fetch('/api/analytics/dashboard');
+            if (resMetrics.ok) {
+                const data = await resMetrics.json();
+                document.getElementById('metric-today').innerText = data.postsToday;
+                document.getElementById('metric-week').innerText = data.postsThisWeek;
+                document.getElementById('metric-month').innerText = data.postsThisMonth;
+            }
+
+            // Populate Posts Table on Dashboard
+            const resPosts = await fetch('/api/posts');
+            if (resPosts.ok) {
+                const posts = await resPosts.json();
+                document.getElementById('dashPostsBody').innerHTML = posts.length === 0 ?
+                    `<tr><td colspan="5" class="text-muted">No posts found.</td></tr>` :
+                    posts.map(p => `
+                        <tr>
+                            <td>${p.mediaUrl ? `<img src="${p.mediaUrl}" class="preview-img border">` : '-'}</td>
+                            <td class="fw-bold">${p.title}</td>
+                            <td>${p.titleTamil || '-'}</td>
+                            <td><span class="badge bg-secondary">${p.categoryId || 'General'}</span></td>
+                            <td class="small text-muted">${new Date(p.createdAt).toLocaleDateString()}</td>
+                        </tr>
+                    `).join('');
+            }
+
+            // Populate Products Table on Dashboard
+            const resProducts = await fetch('/api/products');
+            if (resProducts.ok) {
+                const products = await resProducts.json();
+                document.getElementById('dashProductsBody').innerHTML = products.length === 0 ?
+                    `<tr><td colspan="5" class="text-muted">No products found.</td></tr>` :
+                    products.map(p => `
+                        <tr>
+                            <td><img src="${p.imageUrls && p.imageUrls.length ? p.imageUrls[0] : 'https://via.placeholder.com/50'}" class="preview-img border"></td>
+                            <td class="fw-bold">${p.name}</td>
+                            <td>${p.nameTamil || '-'}</td>
+                            <td class="text-success fw-bold">${p.price}</td>
+                            <td><span class="badge bg-info text-dark">${p.categoryId || '-'}</span></td>
+                        </tr>
+                    `).join('');
+            }
+
+            // Populate Categories Table on Dashboard
+            const resCategories = await fetch('/api/categories');
+            if (resCategories.ok) {
+                const categories = await resCategories.json();
+                document.getElementById('dashCategoriesBody').innerHTML = categories.length === 0 ?
+                    `<tr><td colspan="2" class="text-muted">No categories found.</td></tr>` :
+                    categories.map(c => `
+                        <tr>
+                            <td class="fw-bold">${c.name}</td>
+                            <td>${c.nameTamil || '-'}</td>
+                        </tr>
+                    `).join('');
+            }
+        } catch (err) { console.error(err); }
+    }
+
+    // --- POSTS LOGIC ---
+    async function loadPosts() {
+        try {
+            const res = await fetch('/api/posts');
+            if (res.ok) {
+                const posts = await res.json();
+                const tbody = document.getElementById('postsListBody');
+                tbody.innerHTML = posts.length === 0 ?
+                    `<tr><td colspan="6" class="text-muted">No posts found.</td></tr>` :
+                    posts.map(p => `
+                        <tr>
+                            <td>${p.mediaUrl ? `<img src="${p.mediaUrl}" class="preview-img border">` : '-'}</td>
+                            <td class="fw-bold">${p.title}</td>
+                            <td>${p.titleTamil || '-'}</td>
+                            <td><span class="badge bg-secondary">${p.categoryId || 'General'}</span></td>
+                            <td class="small text-muted">${new Date(p.createdAt).toLocaleDateString()}</td>
+                            <td><button class="btn btn-sm btn-outline-danger" onclick="deletePost('${p.id}')">Delete</button></td>
+                        </tr>
+                    `).join('');
+            }
+        } catch (err) { console.error(err); }
+    }
+
+    function openPostModal() {
+        document.getElementById('postForm').reset();
+        document.getElementById('postUploadStatus').innerText = '';
+        document.getElementById('mediaPreview').innerHTML = '';
+        document.getElementById('postMediaUrl').value = '';
+        postModalInstance.show();
+    }
+
+    async function uploadPostMedia() {
+        const fileInput = document.getElementById('postFileInput');
+        if (!fileInput.files || fileInput.files.length === 0) return alert("Select a file first.");
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+
+        try {
+            const res = await fetch('/api/media/upload', { method: "POST", body: formData });
+            if (!res.ok) throw new Error(await res.text());
+            const data = await res.json();
+            document.getElementById('postMediaUrl').value = data.mediaUrl;
+            document.getElementById('postUploadStatus').innerText = "Upload complete!";
+            document.getElementById('mediaPreview').innerHTML = `<img src="${data.mediaUrl}" class="preview-img border">`;
+        } catch (err) { alert(err.message); }
+    }
+
+    async function savePost() {
+        const title = document.getElementById('postTitle').value;
+        if (!title) return alert("Provide Title.");
+        const command = {
+            title,
+            titleTamil: document.getElementById('postTitleTamil').value,
+            mediaUrl: document.getElementById('postMediaUrl').value,
+            categoryId: document.getElementById('postCategorySelect').value,
+            caption: document.getElementById('postCaption').value,
+            items: []
+        };
+        const res = await fetch('/api/posts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(command)
+        });
+        if (res.ok) {
+            postModalInstance.hide();
+            loadPosts();
+        }
+    }
+
+    async function deletePost(id) {
+        if (confirm("Delete post?")) {
+            await fetch(`/api/posts/${id}`, { method: 'DELETE' });
+            loadPosts();
+        }
+    }
+
+    // --- PRODUCTS LOGIC ---
+    async function loadProducts() {
+        try {
+            const res = await fetch('/api/products');
+            if (res.ok) {
+                const list = await res.json();
+                const tbody = document.getElementById('productListBody');
+                tbody.innerHTML = list.length === 0 ?
+                    `<tr><td colspan="6" class="text-muted">No products found.</td></tr>` :
+                    list.map(p => `
+                        <tr>
+                            <td><img src="${p.imageUrls && p.imageUrls.length ? p.imageUrls[0] : 'https://via.placeholder.com/50'}" class="preview-img border"></td>
+                            <td class="fw-bold">${p.name}</td>
+                            <td>${p.nameTamil || '-'}</td>
+                            <td class="text-success fw-bold">${p.price}</td>
+                            <td><span class="badge bg-info text-dark">${p.categoryId || '-'}</span></td>
+                            <td><button class="btn btn-sm btn-outline-danger" onclick="deleteProduct('${p.id}')">Delete</button></td>
+                        </tr>
+                    `).join('');
+            }
+        } catch (err) { console.error(err); }
+    }
+
+    function openProductModal() {
+        document.getElementById('productForm').reset();
+        uploadedProductImageUrls = [];
+        document.getElementById('prodImagePreviews').innerHTML = '';
+        productModalInstance.show();
+    }
+
+    async function uploadProductImage() {
+        const fileInput = document.getElementById('prodFileInput');
+        if (!fileInput.files || fileInput.files.length === 0) return alert("Select an image.");
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+
+        try {
+            const res = await fetch('/api/media/upload', { method: "POST", body: formData });
+            const data = await res.json();
+            uploadedProductImageUrls.push(data.mediaUrl);
+            document.getElementById('prodUploadStatus').innerText = "Image uploaded!";
+            document.getElementById('prodImagePreviews').innerHTML = uploadedProductImageUrls.map(url => `<img src="${url}" class="preview-img border">`).join('');
+        } catch (err) { alert(err.message); }
+    }
+
+    async function saveProduct() {
+        const name = document.getElementById('prodName').value;
+        const price = document.getElementById('prodPrice').value;
+        if (!name || !price) return alert("Fill in name and price.");
+
+        const dto = {
+            name,
+            nameTamil: document.getElementById('prodNameTamil').value,
+            price: parseFloat(price),
+            originalPrice: parseFloat(document.getElementById('prodOriginalPrice').value || 0),
+            categoryId: document.getElementById('prodCategorySelect').value,
+            imageUrls: uploadedProductImageUrls
+        };
+
+        const res = await fetch('/api/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dto)
+        });
+
+        if (res.ok) {
+            productModalInstance.hide();
+            loadProducts();
+        }
+    }
+
+    async function deleteProduct(id) {
+        if (confirm("Delete product?")) {
+            await fetch(`/api/products/${id}`, { method: 'DELETE' });
+            loadProducts();
+        }
+    }
+
+    // --- CATEGORIES LOGIC ---
+    async function loadCategories() {
+        try {
+            const res = await fetch('/api/categories');
+            if (res.ok) {
+                const list = await res.json();
+                populateCategoryDropdowns(list);
+                const tbody = document.getElementById('categoryListBody');
+                tbody.innerHTML = list.length === 0 ?
+                    `<tr><td colspan="3" class="text-muted">No categories found.</td></tr>` :
+                    list.map(c => `
+                        <tr>
+                            <td class="fw-bold">${c.name}</td>
+                            <td>${c.nameTamil || '-'}</td>
+                            <td><button class="btn btn-sm btn-outline-danger" onclick="deleteCategory('${c.id}')">Delete</button></td>
+                        </tr>
+                    `).join('');
+            }
+        } catch (err) { console.error(err); }
+    }
+
+    function openCategoryModal() {
+        document.getElementById('categoryForm').reset();
+        categoryModalInstance.show();
+    }
+
+    async function saveCategory() {
+        const name = document.getElementById('catName').value;
+        if (!name) return alert("Provide Category Name.");
+
+        const dto = {
+            name,
+            nameTamil: document.getElementById('catNameTamil').value
+        };
+
+        const res = await fetch('/api/categories', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dto)
+        });
+
+        if (res.ok) {
+            categoryModalInstance.hide();
+            loadCategories();
+        }
+    }
+
+    async function deleteCategory(id) {
+        if (confirm("Delete category?")) {
+            await fetch(`/api/categories/${id}`, { method: 'DELETE' });
+            loadCategories();
+        }
+    }
+
+    function populateCategoryDropdowns(list) {
+        const options = list.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+        document.getElementById('postCategorySelect').innerHTML = options || '<option value="General">General</option>';
+        document.getElementById('prodCategorySelect').innerHTML = options || '<option value="General">General</option>';
+    }
+</script>
+</body>
+</html>

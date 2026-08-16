@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="NammaKalugumalai.Mobile.Views.ProductDetailPopup"
+             BackgroundColor="#0f172a">
+
+    <ScrollView Padding="20">
+        <VerticalStackLayout Spacing="16">
+            <Grid ColumnDefinitions="*, Auto">
+                <VerticalStackLayout Grid.Column="0">
+                    <Label x:Name="ProductNameLabel" FontSize="20" FontAttributes="Bold" TextColor="#f8fafc" />
+                    <Label x:Name="ProductNameTamilLabel" FontSize="15" TextColor="#a5b4fc" />
+                </VerticalStackLayout>
+                <Button Grid.Column="1" Text="✕" BackgroundColor="#334155" TextColor="White" CornerRadius="18" WidthRequest="36" HeightRequest="36" Clicked="OnCloseClicked" />
+            </Grid>
+
+            <Border HeightRequest="260" BackgroundColor="#020617" StrokeShape="RoundRectangle 12">
+                <Image x:Name="ProductImage" Aspect="AspectFit" />
+            </Border>
+
+            <Grid ColumnDefinitions="*, Auto">
+                <Label x:Name="PriceLabel" FontSize="24" FontAttributes="Bold" TextColor="#22c55e" />
+                <Label x:Name="OriginalPriceLabel" Grid.Column="1" FontSize="14" TextColor="#64748b" TextDecorations="Strikethrough" VerticalOptions="Center" />
+            </Grid>
+
+            <Label x:Name="SizesLabel" FontSize="13" TextColor="#cbd5e1" />
+
+            <Grid ColumnDefinitions="*, *" ColumnSpacing="10" Margin="0, 10, 0, 0">
+                <Button Grid.Column="0" Text="⚡ Pay via UPI" BackgroundColor="#4f46e5" TextColor="White" FontAttributes="Bold" HeightRequest="46" CornerRadius="10" Clicked="OnBuyNowClicked" />
+                <Button Grid.Column="1" Text="💬 WhatsApp Order" BackgroundColor="#16a34a" TextColor="White" FontAttributes="Bold" HeightRequest="46" CornerRadius="10" Clicked="OnWhatsAppClicked" />
+            </Grid>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

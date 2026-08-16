@@ -1,0 +1,157 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoice - Namma Kalugumalai Full-Stack Platform</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; }
+        body { background: #f8fafc; color: #1e293b; padding: 30px; }
+        .invoice-card { max-width: 850px; margin: 0 auto; background: #ffffff; padding: 40px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 24px; margin-bottom: 24px; }
+        .brand-title { font-size: 26px; font-weight: 900; color: #4338ca; }
+        .brand-sub { font-size: 13px; color: #64748b; margin-top: 4px; }
+        .inv-meta { text-align: right; }
+        .inv-number { font-size: 20px; font-weight: 800; color: #0f172a; }
+        .inv-date { font-size: 13px; color: #64748b; margin-top: 4px; }
+        
+        .client-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 30px; }
+        .info-box h4 { font-size: 11px; text-transform: uppercase; color: #64748b; letter-spacing: 0.5px; margin-bottom: 6px; }
+        .info-box p { font-size: 14px; font-weight: 600; color: #1e293b; line-height: 1.5; }
+
+        table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
+        th { background: #f1f5f9; padding: 12px 14px; text-align: left; font-size: 12px; text-transform: uppercase; color: #475569; font-weight: 700; }
+        td { padding: 14px; border-bottom: 1px solid #e2e8f0; font-size: 13px; vertical-align: top; }
+        .item-desc { color: #64748b; font-size: 12px; margin-top: 4px; }
+        .text-right { text-align: right; }
+
+        .summary-wrap { display: flex; justify-content: flex-end; margin-bottom: 30px; }
+        .summary-table { width: 320px; border-collapse: collapse; }
+        .summary-table td { padding: 8px 12px; border-bottom: 1px solid #f1f5f9; }
+        .total-row td { border-top: 2px solid #4338ca; border-bottom: none; font-size: 16px; font-weight: 900; color: #4338ca; padding-top: 12px; }
+
+        .payment-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px; margin-bottom: 30px; }
+        .payment-box h4 { font-size: 13px; color: #0f172a; margin-bottom: 8px; font-weight: 800; }
+        .payment-box p { font-size: 13px; color: #334155; line-height: 1.6; }
+
+        .action-bar { text-align: center; margin-top: 20px; }
+        .btn-print { background: #4338ca; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
+        .btn-print:hover { background: #3730a3; }
+
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .invoice-card { box-shadow: none; padding: 0; max-width: 100%; }
+            .action-bar { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="invoice-card">
+        <div class="header">
+            <div>
+                <div class="brand-title">நம்ம கழுகுமலை</div>
+                <div class="brand-sub">Community Marketplace & Digital Resident Portal</div>
+            </div>
+            <div class="inv-meta">
+                <div class="inv-number">INVOICE #NK-2026-001</div>
+                <div class="inv-date">Date: August 16, 2026</div>
+                <div class="inv-date">Due: Upon Receipt</div>
+            </div>
+        </div>
+
+        <div class="client-grid">
+            <div class="info-box">
+                <h4>Billed By (Developer)</h4>
+                <p>Lakshmana Pandian</p>
+                <p>Full-Stack Engineering & Cloud Architecture</p>
+                <p>Phone: +91 9345867601</p>
+            </div>
+            <div class="info-box">
+                <h4>Billed To (Client)</h4>
+                <p>Namma Kalugumalai Commerce & Admin</p>
+                <p>Kalugumalai, Tamil Nadu, India</p>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 50%;">Deliverable / Component</th>
+                    <th style="width: 25%;">Scope & Details</th>
+                    <th class="text-right" style="width: 25%;">Amount ()</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>
+                        <strong>Cross-Platform Mobile & Web Client</strong>
+                        <div class="item-desc">Expo & React Native universal client with dynamic video/image feed, search filters, modal product checkouts, and responsive resident dashboard.</div>
+                    </td>
+                    <td>Frontend UI & UX</td>
+                    <td class="text-right">18,000</td>
+                </tr>
+                <tr>
+                    <td>
+                        <strong>.NET Core 8 Web API & Backend</strong>
+                        <div class="item-desc">High-performance REST API with custom controller fallbacks, static file uploads, order lifecycle tracking, and admin analytics endpoints.</div>
+                    </td>
+                    <td>Backend Architecture</td>
+                    <td class="text-right">14,000</td>
+                </tr>
+                <tr>
+                    <td>
+                        <strong>Automated WhatsApp Bot Service</strong>
+                        <div class="item-desc">Background Node.js hosted service embedded into the API lifecycle with automatic OTP dispatch and order notifications.</div>
+                    </td>
+                    <td>Automation Service</td>
+                    <td class="text-right">6,500</td>
+                </tr>
+                <tr>
+                    <td>
+                        <strong>Database Cloud Migration & Network Setup</strong>
+                        <div class="item-desc">MongoDB Atlas M0 replica cluster migration, SRV resolver configuration, connection resiliency, and zero-downtime failover setup.</div>
+                    </td>
+                    <td>Cloud & DB Infra</td>
+                    <td class="text-right">4,500</td>
+                </tr>
+                <tr>
+                    <td>
+                        <strong>NPCI UPI Intent & UTR Verification Engine</strong>
+                        <div class="item-desc">1-tap direct GPay/PhonePe payment intent flow, admin UTR submission modal, and verification management dashboard.</div>
+                    </td>
+                    <td>Payment Integration</td>
+                    <td class="text-right">5,000</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="summary-wrap">
+            <table class="summary-table">
+                <tr>
+                    <td>Subtotal</td>
+                    <td class="text-right">48,000</td>
+                </tr>
+                <tr>
+                    <td>Infrastructure Setup & Handover</td>
+                    <td class="text-right">0 (Waived)</td>
+                </tr>
+                <tr class="total-row">
+                    <td>Total Due</td>
+                    <td class="text-right">48,000</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="payment-box">
+            <h4>Payment Instructions (Direct UPI / Bank Transfer)</h4>
+            <p><strong>UPI ID:</strong> lakshmanapandian777-1@oksbi</p>
+            <p><strong>Account Name:</strong> Lakshmana Pandian</p>
+            <p><strong>Registered Mobile:</strong> 9345867601</p>
+        </div>
+
+        <div class="action-bar">
+            <button class="btn-print" onclick="window.print()">🖨️ Download / Save as PDF</button>
+        </div>
+    </div>
+</body>
+</html>
