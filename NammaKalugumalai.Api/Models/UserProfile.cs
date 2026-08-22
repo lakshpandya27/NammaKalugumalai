@@ -1,4 +1,6 @@
-﻿using MongoDB.Bson.Serialization.Attributes;
+﻿using MongoDB.Bson;
+using MongoDB.Bson.Serialization.Attributes;
+using System.Text.Json.Serialization;
 
 namespace NammaKalugumalai.Api.Models;
 
@@ -6,12 +8,54 @@ namespace NammaKalugumalai.Api.Models;
 public class UserProfile
 {
     [BsonId]
-    public string Id { get; set; } = string.Empty;
+    [BsonRepresentation(BsonType.ObjectId)]
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
+
+    [BsonElement("Name")]
+    [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
+
+    [BsonElement("Phone")]
+    [JsonPropertyName("phone")]
     public string Phone { get; set; } = string.Empty;
+
+    [BsonElement("Location")]
+    [JsonPropertyName("location")]
     public string Location { get; set; } = string.Empty;
+
+    [BsonElement("AvatarUrl")]
+    [JsonPropertyName("avatarUrl")]
     public string AvatarUrl { get; set; } = string.Empty;
+
+    [BsonElement("PushToken")]
+    [JsonPropertyName("pushToken")]
     public string? PushToken { get; set; }
-    public bool IsAdmin { get; set; } = false;
+
+    [BsonIgnore]
+    [JsonPropertyName("isAdmin")]
+    public bool IsAdmin { get; set; }
+
+    [BsonElement("IsAdmin")]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public BsonValue? IsAdminBson
+    {
+        get => new BsonBoolean(IsAdmin);
+        set
+        {
+            if (value == null) { IsAdmin = false; return; }
+            if (value.IsBoolean) { IsAdmin = value.AsBoolean; }
+            else if (value.IsString) { IsAdmin = bool.TryParse(value.AsString, out var b) && b; }
+            else if (value.IsInt32) { IsAdmin = value.AsInt32 == 1; }
+            else { IsAdmin = false; }
+        }
+    }
+
+    [BsonElement("UpiId")]
+    [JsonPropertyName("upiId")]
+    public string? UpiId { get; set; }
+
+    [BsonElement("UpdatedAt")]
+    [JsonPropertyName("updatedAt")]
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

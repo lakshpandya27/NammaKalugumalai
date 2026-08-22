@@ -20,26 +20,34 @@ public class CategoriesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetCategories()
     {
-        var fallbackCategories = new List<Category>
-        {
-            new() { Id = "cat-1", Name = "General", NameTamil = "பொதுவானவை", Icon = "🏛️", IsActive = true },
-            new() { Id = "cat-2", Name = "Men Fashion", NameTamil = "ஆண்கள் ஆடை", Icon = "👕", IsActive = true },
-            new() { Id = "cat-3", Name = "Textiles", NameTamil = "துணிகள்", Icon = "🛍️", IsActive = true },
-            new() { Id = "cat-4", Name = "Groceries", NameTamil = "மளிகை", Icon = "🌾", IsActive = true },
-            new() { Id = "cat-5", Name = "Services", NameTamil = "சேவைகள்", Icon = "🛠️", IsActive = true },
-            new() { Id = "cat-6", Name = "Temple News", NameTamil = "கோவில் செய்திகள்", Icon = "🛕", IsActive = true }
-        };
-
         try
         {
-            // Removed the manual CancellationTokenSource to prevent VS debugger breaks
             var categories = await _categories.Find(_ => true).ToListAsync();
-            return Ok(categories.Count > 0 ? categories : fallbackCategories);
+
+            // If the database is empty, seed it with our perfect defaults!
+            if (categories.Count == 0)
+            {
+                var fallbackCategories = new List<Category>
+                {
+                    new() { Id = Guid.NewGuid().ToString(), Name = "General", NameTamil = "பொதுவானவை", Icon = "🏛️", IsActive = true, CreatedAt = DateTime.UtcNow },
+                    new() { Id = Guid.NewGuid().ToString(), Name = "Men Fashion", NameTamil = "ஆண்கள் ஆடை", Icon = "👕", IsActive = true, CreatedAt = DateTime.UtcNow },
+                    new() { Id = Guid.NewGuid().ToString(), Name = "Women Fashion", NameTamil = "பெண்கள் ஆடை", Icon = "👗", IsActive = true, CreatedAt = DateTime.UtcNow },
+                    new() { Id = Guid.NewGuid().ToString(), Name = "Textiles", NameTamil = "துணிகள்", Icon = "🛍️", IsActive = true, CreatedAt = DateTime.UtcNow },
+                    new() { Id = Guid.NewGuid().ToString(), Name = "Groceries", NameTamil = "மளிகை", Icon = "🌾", IsActive = true, CreatedAt = DateTime.UtcNow },
+                    new() { Id = Guid.NewGuid().ToString(), Name = "Services", NameTamil = "சேவைகள்", Icon = "🛠️", IsActive = true, CreatedAt = DateTime.UtcNow },
+                    new() { Id = Guid.NewGuid().ToString(), Name = "Temple News", NameTamil = "கோவில் செய்திகள்", Icon = "🛕", IsActive = true, CreatedAt = DateTime.UtcNow }
+                };
+
+                await _categories.InsertManyAsync(fallbackCategories);
+                return Ok(fallbackCategories);
+            }
+
+            return Ok(categories);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning("MongoDB connection unavailable for categories; returning defaults: {Message}", ex.Message);
-            return Ok(fallbackCategories);
+            _logger.LogWarning("MongoDB connection unavailable for categories; returning error: {Message}", ex.Message);
+            return StatusCode(500, new { message = ex.Message });
         }
     }
 

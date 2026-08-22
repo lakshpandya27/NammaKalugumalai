@@ -8,7 +8,6 @@ using NammaKalugumalai.Shared;
 namespace NammaKalugumalai.Api.Controllers;
 
 [ApiController]
-[Route("api/orders")]
 [Route("api/[controller]")]
 public class OrdersController : ControllerBase
 {
@@ -24,11 +23,18 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<OrderInquiry>>> GetAll([FromQuery] string? status, [FromQuery] string? search)
+    public async Task<ActionResult<List<OrderInquiry>>> GetAll(
+        [FromQuery] string? status, 
+        [FromQuery] string? search,
+        [FromQuery] string? phone)
     {
         var filter = Builders<OrderInquiry>.Filter.Empty;
+        
         if (!string.IsNullOrWhiteSpace(status) && status != "All")
             filter &= Builders<OrderInquiry>.Filter.Eq(o => o.Status, status);
+
+        if (!string.IsNullOrWhiteSpace(phone))
+            filter &= Builders<OrderInquiry>.Filter.Eq(o => o.UserPhone, phone.Trim());
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -42,6 +48,14 @@ public class OrdersController : ControllerBase
 
         var list = await _orders.Find(filter).SortByDescending(o => o.CreatedAt).ToListAsync();
         return Ok(list);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<ActionResult<OrderInquiry>> GetById(string id)
+    {
+        var order = await _orders.Find(o => o.Id == id).FirstOrDefaultAsync();
+        if (order == null) return NotFound(new { message = "Order not found" });
+        return Ok(order);
     }
 
     [HttpPost]
@@ -63,6 +77,7 @@ public class OrdersController : ControllerBase
             UtrNumber = dto.UtrNumber,
             CreatedAt = DateTime.UtcNow
         };
+        
         await _orders.InsertOneAsync(order);
         dto.Id = order.Id;
         return Ok(dto);

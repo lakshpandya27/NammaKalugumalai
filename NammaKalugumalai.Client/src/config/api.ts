@@ -1,4 +1,7 @@
-﻿export const API_BASE_URL = 'https://nammakalugumalai.onrender.com';
+﻿import { Platform } from 'react-native';
+
+// Use localhost for Web, or machine IP for physical mobile testing
+export const API_BASE_URL = Platform.OS === 'web' ? 'http://localhost:5000' : 'http://192.168.1.5:5000';
 
 export interface PostQueryParams {
   search?: string;

@@ -60,11 +60,7 @@ public class AdminController : ControllerBase
         });
     }
 
-    [HttpGet("api/users")]
-    public IActionResult GetUsers()
-    {
-        return Ok(AuthController.Users.Values.ToList());
-    }
+    
 
     [HttpGet]
     [HttpGet("dashboard")]
@@ -122,7 +118,7 @@ public class AdminController : ControllerBase
     <div class=""sidebar"">
         <h2>👑 நம்ம கழுகுமலை</h2>
         <button class=""nav-btn active"" id=""btn-metrics"" onclick=""showTab('metrics')"">📊 System Overview</button>
-        <button class=""nav-btn"" id=""btn-publish"" onclick=""showTab('publish')"">📝 Publish Post / Item</button>
+        
         <button class=""nav-btn"" id=""btn-posts"" onclick=""showTab('posts')"">🛍️ Manage Posts</button>
         <button class=""nav-btn"" id=""btn-categories"" onclick=""showTab('categories')"">🗂️ Categories</button>
         <button class=""nav-btn"" id=""btn-orders"" onclick=""showTab('orders')"">💳 Orders & UPI / UTR</button>
@@ -183,7 +179,7 @@ public class AdminController : ControllerBase
                             </div>
                             <div class=""form-group""><label>Available Sizes</label><input type=""text"" id=""p-itemSizes"" placeholder=""S, M, L, XL""></div>
                         </div>
-                        <button type=""submit"" id=""p-submit-btn"" class=""btn-primary"">🚀 Upload Media & Publish</button>
+                        
                     </form>
                 </div>
             </div>
@@ -227,7 +223,7 @@ public class AdminController : ControllerBase
             <!-- TAB 6: RESIDENTS -->
             <div id=""tab-users"" class=""tab-pane"">
                 <div class=""section"">
-                    <table id=""usersTable""><thead><tr><th>Name</th><th>Phone</th><th>Location</th><th>Role</th></tr></thead><tbody></tbody></table>
+                    <table id=""usersTable""><thead><tr><th>Resident</th><th>Location</th><th>Role</th><th>Vendor UPI</th><th>Action</th></tr></thead><tbody></tbody></table>
                 </div>
             </div>
         </div>
@@ -343,7 +339,24 @@ public class AdminController : ControllerBase
                 const uTbody = document.querySelector('#usersTable tbody');
                 uTbody.innerHTML = '';
                 cachedUsers.forEach(u => {
-                    uTbody.innerHTML += `<tr><td><strong>${u.name}</strong></td><td>${u.phone}</td><td>${u.location || 'Kalugumalai'}</td><td><span class=""badge"">${u.isAdmin ? '👑 Admin' : 'Resident'}</span></td></tr>`;
+                    const isAdmin = u.isAdmin || u.IsAdmin;
+                    const upiId = u.upiId || u.UpiId || '';
+                    const userId = u.id || u._id;
+                    const userName = u.name || u.Name || 'Resident';
+                    const userPhone = u.phone || u.Phone || '';
+                    
+                    uTbody.innerHTML += `
+                        <tr>
+                            <td><strong>${userName}</strong><br><small style=""color:#64748b;"">${userPhone}</small></td>
+                            <td>${u.location || u.Location || 'Kalugumalai'}</td>
+                            <td><span class=""badge ${isAdmin ? 'badge-green' : ''}"">${isAdmin ? '👑 Admin' : 'Resident'}</span></td>
+                            <td><code>${upiId || 'Not Set'}</code></td>
+                            <td>
+                                <button onclick=""openManageModal('${userId}', '${userName}', ${isAdmin}, '${upiId}')"" class=""btn-primary"" style=""padding:6px 12px; font-size:11px;"">
+                                    ⚙️ Manage Role & UPI
+                                </button>
+                            </td>
+                        </tr>`;
                 });
 
             } catch (err) { console.error('Data load error:', err); }
@@ -418,7 +431,114 @@ public class AdminController : ControllerBase
         async function deleteCat(id) { if (confirm('Delete?')) { await fetch('/api/categories/' + id, { method: 'DELETE' }); loadAllData(); } }
         async function verifyOrder(id) { await fetch('/api/orders/' + id + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'Completed' }) }); loadAllData(); }
 
+                async function toggleAdmin(id, makeAdmin) {
+            try {
+                const res = await fetch(`/admin/api/users/${id}/toggle-admin`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ isAdmin: makeAdmin })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('✅ Admin status updated successfully!');
+                    loadAllData();
+                } else {
+                    alert('Failed: ' + (data.message || 'Unknown error'));
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+
+        async function updateUpi(id) {
+            const upiInput = document.getElementById(`upi-${id}`);
+            const upiId = upiInput ? upiInput.value.trim() : '';
+            try {
+                const res = await fetch(`/admin/api/users/${id}/upi`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ upiId: upiId })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('✅ Vendor UPI ID saved!');
+                    loadAllData();
+                } else {
+                    alert('Failed to save UPI.');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
         window.onload = loadAllData;
+    </script>
+    <!-- MANAGEMENT MODAL -->
+    <div id=""manageModal"" style=""display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:1000; justify-content:center; align-items:center;"">
+        <div style=""background:white; padding:24px; border-radius:12px; width:400px; max-width:90%; box-shadow:0 10px 25px rgba(0,0,0,0.2);"">
+            <h3 id=""modalTitle"" style=""margin-bottom:15px; color:#1e1b4b;"">⚙️ Manage Resident</h3>
+            <input type=""hidden"" id=""modalUserId"">
+            
+            <div class=""form-group"" style=""margin-bottom:15px;"">
+                <label>Vendor UPI ID (for direct WhatsApp checkout)</label>
+                <input type=""text"" id=""modalUpiInput"" placeholder=""e.g. 9345867601@paytm"" style=""width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px;"">
+            </div>
+
+            <div class=""form-group"" style=""margin-bottom:20px; display:flex; align-items:center; gap:10px;"">
+                <input type=""checkbox"" id=""modalAdminCheck"" style=""width:20px; height:20px;"">
+                <label for=""modalAdminCheck"" style=""margin-bottom:0; cursor:pointer;"">Grant Admin Privileges (Can post & manage items)</label>
+            </div>
+
+            <div style=""display:flex; justify-content:flex-end; gap:10px;"">
+                <button onclick=""closeManageModal()"" class=""btn-danger"" style=""background:#64748b;"">Cancel</button>
+                <button onclick=""saveResidentChanges()"" class=""btn-primary"">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function openManageModal(id, name, isAdmin, upi) {
+            document.getElementById('modalUserId').value = id;
+            document.getElementById('modalTitle').innerText = '⚙️ Manage: ' + name;
+            document.getElementById('modalUpiInput').value = upi && upi !== 'undefined' ? upi : '';
+            document.getElementById('modalAdminCheck').checked = isAdmin;
+            document.getElementById('manageModal').style.display = 'flex';
+        }
+
+        function closeManageModal() {
+            document.getElementById('manageModal').style.display = 'none';
+        }
+
+        async function saveResidentChanges() {
+            const id = document.getElementById('modalUserId').value;
+            const upiId = document.getElementById('modalUpiInput').value.trim();
+            const makeAdmin = document.getElementById('modalAdminCheck').checked;
+
+            try {
+                // 1. Update Admin Status
+                const adminRes = await fetch(`/admin/api/users/${id}/toggle-admin`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ isAdmin: makeAdmin })
+                });
+
+                // 2. Update UPI ID
+                const upiRes = await fetch(`/admin/api/users/${id}/upi`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ upiId: upiId })
+                });
+
+                if (adminRes.ok && upiRes.ok) {
+                    alert('✅ Resident updated successfully!');
+                    closeManageModal();
+                    loadAllData();
+                } else {
+                    alert('⚠️ Failed to save some changes.');
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
     </script>
 </body>
 </html>";

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace NammaKalugumalai.Api.Services;
 
@@ -16,6 +17,13 @@ public class WhatsAppBotHostedService : IHostedService, IDisposable
 
     private static string FindNodeExecutable()
     {
+        // Linux / Docker: Node is globally installed in PATH
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+        {
+            return "node";
+        }
+
+        // Windows local development fallbacks
         var explicitPaths = new[]
         {
             @"D:\node\node\node.exe",
@@ -29,15 +37,7 @@ public class WhatsAppBotHostedService : IHostedService, IDisposable
                 return path;
         }
 
-        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var combined = Path.Combine(dir.Trim(), "node.exe");
-            if (File.Exists(combined))
-                return combined;
-        }
-
-        return @"D:\node\node\node.exe";
+        return "node";
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -46,7 +46,16 @@ public class WhatsAppBotHostedService : IHostedService, IDisposable
         {
             try
             {
-                var botPath = Path.GetFullPath(Path.Combine(_env.ContentRootPath, "..", "WhatsAppBot"));
+                // 1. Production Docker path: /app/WhatsAppBot
+                var botPath = Path.Combine(_env.ContentRootPath, "WhatsAppBot");
+
+                // 2. Local Visual Studio path: ../WhatsAppBot
+                if (!Directory.Exists(botPath))
+                {
+                    botPath = Path.GetFullPath(Path.Combine(_env.ContentRootPath, "..", "WhatsAppBot"));
+                }
+
+                // 3. Fallback path
                 if (!Directory.Exists(botPath))
                 {
                     botPath = @"D:\NammaKalugumalai\WhatsAppBot";
@@ -95,7 +104,7 @@ public class WhatsAppBotHostedService : IHostedService, IDisposable
                 _botProcess.BeginOutputReadLine();
                 _botProcess.BeginErrorReadLine();
 
-                _logger.LogInformation("🤖 WhatsApp Bot started via {NodePath} (PID: {Pid})", nodeExe, _botProcess.Id);
+                _logger.LogInformation("🤖 WhatsApp Bot started via {NodePath} (PID: {Pid}) in {BotPath}", nodeExe, _botProcess.Id, botPath);
             }
             catch (Exception ex)
             {

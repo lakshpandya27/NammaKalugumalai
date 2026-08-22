@@ -1,0 +1,11 @@
+﻿**/.git
+**/.vs
+**/.history
+**/bin
+**/obj
+**/node_modules
+.expo
+data
+NammaKalugumalai.Client
+NammaKalugumalai.Mobile
+all_backend_code
