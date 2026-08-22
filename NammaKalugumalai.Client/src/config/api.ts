@@ -1,7 +1,9 @@
 ﻿import { Platform } from 'react-native';
 
-// Use localhost for Web, or machine IP for physical mobile testing
-export const API_BASE_URL = Platform.OS === 'web' ? 'http://localhost:5000' : 'http://192.168.1.5:5000';
+// In development (__DEV__), fallback to localhost/LAN IP; in production build/APK, use Render
+export const API_BASE_URL = __DEV__
+  ? (Platform.OS === 'web' ? 'http://localhost:5000' : 'http://192.168.1.5:5000')
+  : 'https://namma-kalugumalai-api.onrender.com';
 
 export interface PostQueryParams {
   search?: string;

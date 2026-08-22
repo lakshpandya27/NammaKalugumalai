@@ -13,7 +13,10 @@
       "adaptiveIcon": {
         "backgroundColor": "#ffffff"
       },
-      "package": "com.nammakalugumalai.app"
+      "package": "com.nammakalugumalai.app",
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/splash_brand.png"
@@ -27,6 +30,12 @@
       ],
       "expo-font",
       "expo-video"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "733f2486-6f54-48ea-a432-cbc22065c327"
+      }
+    },
+    "owner": "lakshpandya27s-team"
   }
 }
