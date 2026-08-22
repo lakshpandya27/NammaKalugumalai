@@ -1,4 +1,4 @@
-{
+﻿{
   "expo": {
     "name": "Namma Kalugumalai",
     "slug": "namma-kalugumalai",
@@ -15,8 +15,10 @@
       },
       "package": "com.nammakalugumalai.app",
       "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ]
+        "android.permission.RECORD_AUDIO",
+        "android.permission.INTERNET"
+      ],
+      "usesCleartextTraffic": true
     },
     "web": {
       "favicon": "./assets/splash_brand.png"
