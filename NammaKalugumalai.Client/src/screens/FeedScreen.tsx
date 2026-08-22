@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useState, useCallback } from 'react';
+﻿import { getValidImageUrl } from '../utils/mediaHelper';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -75,7 +76,7 @@ export default function FeedScreen() {
 
   const renderPost = ({ item }: { item: Post }) => {
     const marketItem = item.items && item.items.length > 0 ? item.items[0] : null;
-    const mediaUri = getFullMediaUrl(item.mediaUrl);
+    const mediaUri = getValidImageUrl(item.mediaUrl || item.imageUrl);
 
     return (
       <View style={styles.card}>

@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import { getValidImageUrl } from '../utils/mediaHelper';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   View,
@@ -64,7 +65,7 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ visible, onClo
 
   const pickMedia = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.All,
+      mediaTypes: ['images', 'videos'],
       allowsEditing: true,
       quality: 0.8,
     });
@@ -94,19 +95,22 @@ export const AddProductModal: React.FC<AddProductModalProps> = ({ visible, onClo
         const formData = new FormData();
         const filename = mediaUri.split('/').pop() || (mediaType === 'video' ? 'video.mp4' : 'image.jpg');
         
-        if (Platform.OS === 'web') {
-          const response = await fetch(mediaUri);
-          const blob = await response.blob();
-          const ext = mediaType === 'video' ? 'video/mp4' : 'image/png';
-          const fileObj = new File([blob], filename.includes('.') ? filename : (mediaType === 'video' ? 'upload.mp4' : 'upload.png'), { type: ext });
-          formData.append('file', fileObj);
-        } else {
-          formData.append('file', {
-            uri: mediaUri,
-            name: filename,
-            type: mediaType === 'video' ? 'video/mp4' : 'image/jpeg',
-          } as any);
-        }
+if (Platform.OS === 'web') {
+  const response = await fetch(mediaUri);
+  const blob = await response.blob();
+  const ext = mediaType === 'video' ? 'video/mp4' : 'image/png';
+  const fileObj = new File([blob], filename.includes('.') ? filename : (mediaType === 'video' ? 'upload.mp4' : 'upload.png'), { type: ext });
+  formData.append('file', fileObj);
+} else {
+  // Mobile Android/iOS Fix: Fetch the URI into a Blob first
+  const response = await fetch(mediaUri);
+  const blob = await response.blob();
+  
+  const cleanName = filename ? String(filename) : (mediaType === 'video' ? 'video.mp4' : 'image.jpg');
+  
+  // Append the blob instead of the object
+  formData.append('file', blob, cleanName);
+}
 
         const uploadUrl = API_BASE_URL.replace(/\/$/, '') + '/api/media/upload';
         const uploadRes = await fetch(uploadUrl, {

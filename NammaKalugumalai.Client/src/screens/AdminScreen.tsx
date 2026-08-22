@@ -1,4 +1,5 @@
-﻿import React, { useState } from 'react';
+﻿import { getValidImageUrl } from '../utils/mediaHelper';
+import React, { useState } from 'react';
 import {
   View,
   Text,
