@@ -42,4 +42,7 @@ RUN npm ci --omit=dev || npm install --omit=dev
 
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080
+ENV DOTNET_USE_POLLING_FILE_WATCHER=true
+ENV DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false
+
 ENTRYPOINT ["dotnet", "NammaKalugumalai.Api.dll"]
