@@ -18,5 +18,10 @@ public class OrderInquiry
     public string PaymentMethod { get; set; } = "UPI";
     public string PaymentStatus { get; set; } = "Pending";
     public string? UtrNumber { get; set; }
+        public string? StreetAddress { get; set; }
+    public string? Landmark { get; set; }
+    public string? City { get; set; }
+    public string? Pincode { get; set; }
+    public string? AlternatePhone { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

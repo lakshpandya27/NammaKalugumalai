@@ -1,6 +1,10 @@
 ﻿import { Platform } from 'react-native';
 
-export const API_BASE_URL = 'https://namma-kalugumalai-api.onrender.com';
+const PROD_URL = 'https://namma-kalugumalai-api.onrender.com';
+const DEV_URL = 'http://10.243.60.141:5000';
+
+// In Production APK / Release builds, __DEV__ is false -> uses Render PROD_URL
+export const API_BASE_URL = __DEV__ ? DEV_URL : PROD_URL;
 
 export interface PostQueryParams {
   search?: string;
@@ -20,10 +24,10 @@ export const ENDPOINTS = {
     if (params?.search) query.append('search', params.search);
     if (params?.category) query.append('category', params.category);
     if (params?.hasProductsOnly) query.append('hasProductsOnly', 'true');
-    if (params?.maxPrice) query.append('maxPrice', params.maxPrice.toString());
+    if (params?.maxPrice !== undefined && params?.maxPrice !== null) query.append('maxPrice', params.maxPrice.toString());
     if (params?.sortBy) query.append('sortBy', params.sortBy);
-    if (params?.page) query.append('page', params.page.toString());
-    if (params?.limit) query.append('limit', params.limit.toString());
+    if (params?.page !== undefined && params?.page !== null) query.append('page', params.page.toString());
+    if (params?.limit !== undefined && params?.limit !== null) query.append('limit', params.limit.toString());
     const qs = query.toString();
     return `${API_BASE_URL}/api/posts${qs ? `?${qs}` : ''}`;
   },
@@ -36,4 +40,10 @@ export const ENDPOINTS = {
   GET_ORDERS: (phone?: string) => `${API_BASE_URL}/api/orders${phone ? `?phone=${encodeURIComponent(phone)}` : ''}`,
   UPDATE_ORDER_STATUS: (id: string) => `${API_BASE_URL}/api/orders/${id}/status`,
   UPLOAD_MEDIA: `${API_BASE_URL}/api/media/upload`,
+};
+
+export const getFullMediaUrl = (path?: string) => {
+  if (!path) return '';
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  return `${API_BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
 };

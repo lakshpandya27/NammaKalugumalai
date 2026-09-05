@@ -1,4 +1,6 @@
-﻿namespace NammaKalugumalai.Shared;
+﻿using System;
+
+namespace NammaKalugumalai.Shared;
 
 public class OrderInquiryDto
 {
@@ -10,11 +12,16 @@ public class OrderInquiryDto
     public string UserId { get; set; } = string.Empty;
     public string UserName { get; set; } = string.Empty;
     public string UserPhone { get; set; } = string.Empty;
-    public string Status { get; set; } = "Pending";
-    public string PaymentMethod { get; set; } = "UPI";
-    public string PaymentStatus { get; set; } = "Pending";
+    public string? Status { get; set; } = "Pending";
+    public string? PaymentMethod { get; set; } = "UPI";
+    public string? PaymentStatus { get; set; } = "Pending";
     public string? UtrNumber { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string? StreetAddress { get; set; }
+    public string? Landmark { get; set; }
+    public string? City { get; set; }
+    public string? Pincode { get; set; }
+    public string? AlternatePhone { get; set; }
+    public DateTime? CreatedAt { get; set; }
 }
 
 public class SubmitUtrDto
@@ -24,5 +31,5 @@ public class SubmitUtrDto
 
 public class UpdateOrderStatusDto
 {
-    public string Status { get; set; } = "Pending";
+    public string Status { get; set; } = string.Empty;
 }

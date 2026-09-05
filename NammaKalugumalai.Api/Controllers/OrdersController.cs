@@ -75,6 +75,11 @@ public class OrdersController : ControllerBase
             PaymentMethod = dto.PaymentMethod ?? "UPI",
             PaymentStatus = dto.PaymentStatus ?? "Pending",
             UtrNumber = dto.UtrNumber,
+            StreetAddress = dto.StreetAddress,
+            Landmark = dto.Landmark,
+            City = dto.City,
+            Pincode = dto.Pincode,
+            AlternatePhone = dto.AlternatePhone,
             CreatedAt = DateTime.UtcNow
         };
         

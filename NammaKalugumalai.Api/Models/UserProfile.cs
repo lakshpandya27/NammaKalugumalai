@@ -55,6 +55,22 @@ public class UserProfile
     [JsonPropertyName("upiId")]
     public string? UpiId { get; set; }
 
+        [BsonElement("StreetAddress")]
+    [JsonPropertyName("streetAddress")]
+    public string? StreetAddress { get; set; }
+
+    [BsonElement("Landmark")]
+    [JsonPropertyName("landmark")]
+    public string? Landmark { get; set; }
+
+    [BsonElement("City")]
+    [JsonPropertyName("city")]
+    public string? City { get; set; }
+
+    [BsonElement("Pincode")]
+    [JsonPropertyName("pincode")]
+    public string? Pincode { get; set; }
+
     [BsonElement("UpdatedAt")]
     [JsonPropertyName("updatedAt")]
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

@@ -9,9 +9,9 @@ using System.Threading.Tasks;
 
 namespace NammaKalugumalai.Api.Controllers;
 
-public class UpdatePushTokenDto 
-{ 
-    public string PushToken { get; set; } = string.Empty; 
+public class UpdatePushTokenDto
+{
+    public string PushToken { get; set; } = string.Empty;
 }
 
 public class OtpRequestDto
@@ -25,6 +25,10 @@ public class OtpVerifyDto
     public string Phone { get; set; } = string.Empty;
     public string OtpCode { get; set; } = string.Empty;
     public string? Name { get; set; }
+    public string? StreetAddress { get; set; }
+    public string? Landmark { get; set; }
+    public string? City { get; set; }
+    public string? Pincode { get; set; }
 }
 
 [ApiController]
@@ -33,7 +37,7 @@ public class UsersController : ControllerBase
 {
     private readonly IMongoCollection<UserProfile> _users;
     private readonly IWhatsAppService _whatsappService;
-    
+
     // Temporary in-memory store for OTPs (Phone -> [OTP Code, Expiration Time])
     private static readonly Dictionary<string, (string Code, DateTime Expiry)> _otpCache = new();
 
@@ -53,6 +57,10 @@ public class UsersController : ControllerBase
             Name = u.Name,
             Phone = u.Phone,
             Location = u.Location,
+            StreetAddress = u.StreetAddress,
+            Landmark = u.Landmark,
+            City = u.City,
+            Pincode = u.Pincode,
             PushToken = u.PushToken,
             IsAdmin = u.IsAdmin,
             UpdatedAt = u.UpdatedAt
@@ -68,6 +76,10 @@ public class UsersController : ControllerBase
             Name = dto.Name,
             Phone = dto.Phone,
             Location = dto.Location,
+            StreetAddress = dto.StreetAddress,
+            Landmark = dto.Landmark,
+            City = dto.City,
+            Pincode = dto.Pincode,
             AvatarUrl = dto.AvatarUrl,
             PushToken = dto.PushToken,
             IsAdmin = dto.IsAdmin,
@@ -90,7 +102,7 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> RequestOtp([FromBody] OtpRequestDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Phone)) return BadRequest(new { message = "Phone is required." });
-        
+
         string otpCode = new Random().Next(100000, 999999).ToString();
         _otpCache[dto.Phone] = (otpCode, DateTime.UtcNow.AddMinutes(5));
 
@@ -99,9 +111,13 @@ public class UsersController : ControllerBase
         Console.WriteLine($" Phone: {dto.Phone}");
         Console.WriteLine($" OTP CODE: {otpCode}");
         Console.WriteLine($"========================================\n");
-        
+
         await _whatsappService.SendOtpAsync(dto.Phone, otpCode);
-        return Ok(new { success = true, message = "OTP sent via WhatsApp!" });
+        return Ok(new { 
+            success = true, 
+            message = "OTP sent via WhatsApp!", 
+            debugOtp = otpCode 
+        });
     }
 
     [HttpPost("verify-otp")]
@@ -129,16 +145,32 @@ public class UsersController : ControllerBase
                 Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
                 Phone = dto.Phone,
                 Name = string.IsNullOrWhiteSpace(dto.Name) ? "Namma Resident" : dto.Name,
+                StreetAddress = dto.StreetAddress,
+                Landmark = dto.Landmark,
+                City = dto.City,
+                Pincode = dto.Pincode,
                 IsAdmin = dto.Phone == "9345867601",
                 UpdatedAt = DateTime.UtcNow
             };
             await _users.InsertOneAsync(user);
         }
-        else if (!string.IsNullOrWhiteSpace(dto.Name) && user.Name != dto.Name)
+        else
         {
-            user.Name = dto.Name;
+            user.Name = string.IsNullOrWhiteSpace(dto.Name) ? user.Name : dto.Name;
+            if (!string.IsNullOrWhiteSpace(dto.StreetAddress)) user.StreetAddress = dto.StreetAddress;
+            if (!string.IsNullOrWhiteSpace(dto.Landmark)) user.Landmark = dto.Landmark;
+            if (!string.IsNullOrWhiteSpace(dto.City)) user.City = dto.City;
+            if (!string.IsNullOrWhiteSpace(dto.Pincode)) user.Pincode = dto.Pincode;
             user.UpdatedAt = DateTime.UtcNow;
-            var updateDef = Builders<UserProfile>.Update.Set(u => u.Name, dto.Name).Set(u => u.UpdatedAt, DateTime.UtcNow);
+
+            var updateDef = Builders<UserProfile>.Update
+                .Set(u => u.Name, user.Name)
+                .Set(u => u.StreetAddress, user.StreetAddress)
+                .Set(u => u.Landmark, user.Landmark)
+                .Set(u => u.City, user.City)
+                .Set(u => u.Pincode, user.Pincode)
+                .Set(u => u.UpdatedAt, DateTime.UtcNow);
+
             await _users.UpdateOneAsync(u => u.Id == user.Id, updateDef);
         }
 
@@ -148,6 +180,10 @@ public class UsersController : ControllerBase
             Name = user.Name,
             Phone = user.Phone,
             Location = user.Location,
+            StreetAddress = user.StreetAddress,
+            Landmark = user.Landmark,
+            City = user.City,
+            Pincode = user.Pincode,
             IsAdmin = user.IsAdmin
         };
 

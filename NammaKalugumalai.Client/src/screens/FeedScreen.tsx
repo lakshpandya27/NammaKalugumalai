@@ -1,4 +1,5 @@
-﻿import { getValidImageUrl } from '../utils/mediaHelper';
+﻿import { DeliveryAddressModal } from '../components/DeliveryAddressModal';
+import { getValidImageUrl } from '../utils/mediaHelper';
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
@@ -36,8 +37,29 @@ interface Post {
 
 export default function FeedScreen() {
   const [posts, setPosts] = useState<Post[]>([]);
+  const [selectedCheckoutProduct, setSelectedCheckoutProduct] = useState<{
+    postId: string;
+    name: string;
+    price: number;
+    size?: string;
+  } | null>(null);
+  const [checkoutMode, setCheckoutMode] = useState<'upi' | 'whatsapp'>('upi');
   const [loading, setLoading] = useState<boolean>(true);
+  const [selectedCheckoutProduct, setSelectedCheckoutProduct] = useState<{
+    postId: string;
+    name: string;
+    price: number;
+    size?: string;
+  } | null>(null);
+  const [checkoutMode, setCheckoutMode] = useState<'upi' | 'whatsapp'>('upi');
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [selectedCheckoutProduct, setSelectedCheckoutProduct] = useState<{
+    postId: string;
+    name: string;
+    price: number;
+    size?: string;
+  } | null>(null);
+  const [checkoutMode, setCheckoutMode] = useState<'upi' | 'whatsapp'>('upi');
 
   const fetchFeed = useCallback(async () => {
     try {
@@ -118,7 +140,7 @@ export default function FeedScreen() {
             <View style={styles.actionRow}>
               <TouchableOpacity
                 style={[styles.btn, styles.btnUpi]}
-                onPress={() => launchNativeUPI(marketItem.price, marketItem.name)}
+                onPress={() => { setSelectedCheckoutProduct({ postId: item.id || item._id, name: marketItem.name, price: marketItem.price, size: marketItem.sizes?.[0] }); setCheckoutMode('upi'); }}
                 activeOpacity={0.8}
               >
                 <Text style={styles.btnText}>⚡ 1-Tap UPI</Text>
@@ -126,7 +148,7 @@ export default function FeedScreen() {
 
               <TouchableOpacity
                 style={[styles.btn, styles.btnWa]}
-                onPress={() => orderViaWhatsApp(marketItem.name, marketItem.price, marketItem.sizes?.[0])}
+                onPress={() => { setSelectedCheckoutProduct({ postId: item.id || item._id, name: marketItem.name, price: marketItem.price, size: marketItem.sizes?.[0] }); setCheckoutMode('whatsapp'); }}
                 activeOpacity={0.8}
               >
                 <Text style={styles.btnText}>💬 WhatsApp</Text>
@@ -184,10 +206,15 @@ export default function FeedScreen() {
           </View>
         }
       />
+      <DeliveryAddressModal
+        visible={!!selectedCheckoutProduct}
+        product={selectedCheckoutProduct}
+        mode={checkoutMode}
+        onClose={() => setSelectedCheckoutProduct(null)}
+      />
     </View>
   );
-}
-
+};
 const styles = StyleSheet.create({
   container: { flex: 1, background: '#0f172a' },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', background: '#0f172a' },

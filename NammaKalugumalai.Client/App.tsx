@@ -108,7 +108,11 @@ function FeedScreen({ user, onRequireAuth }: { user: UserProfileDto | null; onRe
 
   const handlePayViaUPI = async (item: TaggedItemDto, post: PostDto) => {
     if (!user) { onRequireAuth?.(); return; }
-    const payload = { postId: post.id || '', itemName: item.name, price: item.price, selectedSize: selectedSize || (item.sizes && item.sizes[0]) || '', userId: user.id, userName: user.name, userPhone: user.phone, paymentMethod: 'UPI', status: 'Pending' };
+    const payload = { postId: post.id || '', itemName: item.name, price: item.price, selectedSize: selectedSize || (item.sizes && item.sizes[0]) || '',
+      streetAddress: user?.streetAddress || '',
+      landmark: user?.landmark || '',
+      city: user?.city || '',
+      pincode: user?.pincode || '', userId: user.id, userName: user.name, userPhone: user.phone, paymentMethod: 'UPI', status: 'Pending' };
     try {
       const res = await fetch(ENDPOINTS.CREATE_ORDER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const data = await res.json();
@@ -166,7 +170,7 @@ function FeedScreen({ user, onRequireAuth }: { user: UserProfileDto | null; onRe
     <SafeAreaView style={styles.container}>
       <View style={styles.topBar}>
         <View><Text style={styles.topTamil}>வணக்கம்,</Text><Text style={styles.topName}>{user ? `Hi ${user.name}! 👋` : 'Welcome to Kalugumalai! 🏛️'}</Text></View>
-        <View style={styles.badge}><Text style={styles.badgeText}>{user?.isAdmin ? '👑 Admin' : '📍 Kalugumalai'}</Text></View>
+        <View style={styles.badge}><Text style={styles.badgeText}>{user?.isAdmin ? '👑 Admin' : `📍 ${user?.city || user?.location || 'Kalugumalai'}`}</Text></View>
       </View>
 
       <View style={styles.searchWrap}>
@@ -336,7 +340,9 @@ function ProfileScreen({ user, onLogout, onLoginPrompt }: any) {
             {user.isAdmin ? <View style={styles.adminTag}><Text style={styles.adminTagTxt}>{user.isSuperAdmin ? '👑 Super Admin' : '🛡️ Admin Account'}</Text></View> : null}
           </View>
           <View style={styles.profileCard}>
-            <View style={styles.profRow}><Text style={styles.profLbl}>ஊர் / Town:</Text><Text style={styles.profVal}>கழுகுமலை (Kalugumalai)</Text></View>
+            <View style={styles.profRow}><Text style={styles.profLbl}>ஊர் / Town:</Text><Text style={styles.profVal}>{user.city || 'கழுகுமலை (Kalugumalai)'}</Text></View>
+            <View style={styles.profRow}><Text style={styles.profLbl}>வரிசை / Address:</Text><Text style={styles.profVal}>{user.streetAddress ? (user.streetAddress + (user.pincode ? ", " + user.pincode : "")) : "Not Set"}</Text></View>
+            {user.landmark ? <View style={styles.profRow}><Text style={styles.profLbl}>Landmark:</Text><Text style={styles.profVal}>{user.landmark}</Text></View> : null}
             <View style={styles.profRow}><Text style={styles.profLbl}>பயனர் நிலை / Role:</Text><Text style={styles.profVal}>{user.isSuperAdmin ? 'தலைமை நிர்வாகி' : (user.isAdmin ? 'நிர்வாகி (Admin)' : 'குடிமகன் (Resident)')}</Text></View>
           </View>
           <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}><Ionicons name="log-out-outline" size={18} color="#e53935" /><Text style={styles.logoutTxt}>Log Out</Text></TouchableOpacity>
@@ -504,50 +510,191 @@ function AuthScreen({ onLogin }: { onLogin: (user: UserProfileDto) => void }) {
   const [step, setStep] = useState(1);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [street, setStreet] = useState('');
+  const [landmark, setLandmark] = useState('');
+  const [city, setCity] = useState('Kalugumalai');
+  const [pincode, setPincode] = useState('628552');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+
+  const handleGpsAutofill = async () => {
+    setGpsLoading(true);
+
+    const resolveCoords = async (lat: number, lon: number) => {
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&addressdetails=1`,
+          {
+            headers: {
+              'User-Agent': 'NammaKalugumalai/1.0',
+              'Accept-Language': 'en,ta',
+            },
+          }
+        );
+        const data = await res.json();
+        if (data && data.address) {
+          const addr = data.address;
+          const road = addr.road || addr.residential || addr.suburb || addr.neighbourhood || addr.hamlet || '';
+          const town = addr.village || addr.town || addr.city || addr.subdistrict || addr.county || 'Kalugumalai';
+          let post = addr.postcode || '';
+          if (!post && (town.toLowerCase().includes('kalugumalai') || (data.display_name && data.display_name.toLowerCase().includes('kalugumalai')))) {
+            post = '628552';
+          }
+          if (road) setStreet(road);
+          if (town) setCity(town.replace(/ (வட்டம்|மாவட்டம்|District)/gi, '').trim());
+          if (post) setPincode(post);
+        }
+      } catch (err) {
+        console.warn('Reverse geocode error:', err);
+      } finally {
+        setGpsLoading(false);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolveCoords(pos.coords.latitude, pos.coords.longitude),
+          () => {
+            setGpsLoading(false);
+            alert('Location access denied or unavailable.');
+          },
+          { enableHighAccuracy: true, timeout: 8000 }
+        );
+        return;
+      }
+      setGpsLoading(false);
+      return;
+    }
+
+    try {
+      const Location = require('expo-location');
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Please grant location permission to auto-detect your delivery address.');
+        setGpsLoading(false);
+        return;
+      }
+      const loc = await Location.getCurrentPositionAsync({ accuracy: 3 });
+      await resolveCoords(loc.coords.latitude, loc.coords.longitude);
+    } catch (e: any) {
+      console.warn('Native GPS fallback error:', e);
+      setGpsLoading(false);
+      Alert.alert('GPS Notice', 'Could not access GPS hardware. Please type your address manually.');
+    }
+  };
 
   const requestOtp = async () => {
-    if (!name.trim() || phone.length < 10) return Platform.OS === 'web' ? window.alert('Invalid details') : Alert.alert('Error', 'Invalid details');
+    if (!name.trim() || phone.length < 10) {
+      return Platform.OS === 'web' ? window.alert('Please enter your name and 10-digit mobile number.') : Alert.alert('Error', 'Please enter your name and 10-digit mobile number.');
+    }
+    if (!street.trim() || !city.trim() || !pincode.trim()) {
+      return Platform.OS === 'web' ? window.alert('Please fill your delivery address.') : Alert.alert('Address Required', 'Please enter your Door/Street, Town, and Pincode for deliveries.');
+    }
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/api/users/request-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: phone.trim(), name: name.trim() }) });
-      if (res.ok) setStep(2); else throw new Error('Failed to send OTP');
-    } catch (e: any) { Platform.OS === 'web' ? window.alert(e.message) : Alert.alert('Error', e.message); } finally { setLoading(false); }
+      const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/api/users/request-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone.trim(), name: name.trim() })
+      });
+      if (res.ok) setStep(2);
+      else throw new Error('Failed to send OTP');
+    } catch (e: any) {
+      Platform.OS === 'web' ? window.alert(e.message) : Alert.alert('Error', e.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const verifyOtp = async () => {
     if (otp.length < 4) return;
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/api/users/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: phone.trim(), otpCode: otp.trim() }) });
+      const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/api/users/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: phone.trim(),
+          otpCode: otp.trim(),
+          name: name.trim(),
+          streetAddress: street.trim(),
+          landmark: landmark.trim(),
+          city: city.trim(),
+          pincode: pincode.trim(),
+        })
+      });
       const data = await res.json();
-      if (res.ok && data.user) onLogin(data.user); else throw new Error(data.message || 'Invalid OTP');
-    } catch (e: any) { Platform.OS === 'web' ? window.alert(e.message) : Alert.alert('Error', e.message); } finally { setLoading(false); }
+      if (res.ok && data.user) {
+        onLogin(data.user);
+      } else {
+        throw new Error(data.message || 'Invalid OTP');
+      }
+    } catch (e: any) {
+      Platform.OS === 'web' ? window.alert(e.message) : Alert.alert('Error', e.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <SafeAreaView style={styles.authOverlay}>
-      <View style={styles.authContainer}>
-        <View style={styles.authHeader}><Text style={styles.brandTitle}>நம்ம கழுகுமலை</Text><Text style={styles.brandSub}>Namma Kalugumalai</Text></View>
+      <ScrollView contentContainerStyle={styles.authContainer} showsVerticalScrollIndicator={false}>
+        <View style={styles.authHeader}>
+          <Text style={styles.brandTitle}>நம்ம கழுகுமலை</Text>
+          <Text style={styles.brandSub}>Namma Kalugumalai Marketplace</Text>
+        </View>
         <View style={styles.cardAuth}>
-          <Text style={styles.formTitle}>{step === 1 ? 'Log In / Sign Up' : 'Verify OTP'}</Text>
-          <Text style={styles.formSub}>{step === 1 ? 'Enter your details to continue' : `Sent to ${phone}`}</Text>
+          <Text style={styles.formTitle}>{step === 1 ? 'Customer Profile & Delivery Details' : 'Verify OTP'}</Text>
+          <Text style={styles.formSub}>{step === 1 ? 'Enter your details once for instant 1-tap deliveries' : `OTP sent via WhatsApp to ${phone}`}</Text>
           {step === 1 ? (
             <View>
-              <Text style={styles.label}>Full Name</Text><TextInput style={styles.input} placeholder="Enter your name" value={name} onChangeText={setName} />
-              <Text style={styles.label}>Mobile Number</Text><TextInput style={styles.input} placeholder="10-digit number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={10} />
-              <TouchableOpacity style={styles.primaryBtn} onPress={requestOtp} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Get OTP</Text>}</TouchableOpacity>
+              <Text style={styles.label}>Full Name *</Text>
+              <TextInput style={styles.input} placeholder="e.g. Manikandan" value={name} onChangeText={setName} />
+              
+              <Text style={styles.label}>WhatsApp / Mobile Number *</Text>
+              <TextInput style={styles.input} placeholder="10-digit mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={10} />
+
+              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#4f46e5', marginBottom: 14, paddingVertical: 10 }]} onPress={handleGpsAutofill} disabled={gpsLoading}>
+                {gpsLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>📍 Auto-Fill Location via GPS</Text>}
+              </TouchableOpacity>
+
+              <Text style={styles.label}>Door No / Street / Area *</Text>
+              <TextInput style={styles.input} placeholder="e.g. 14/B, Sannathi Street" value={street} onChangeText={setStreet} />
+
+              <Text style={styles.label}>Landmark</Text>
+              <TextInput style={styles.input} placeholder="e.g. Near Murugan Temple Arch" value={landmark} onChangeText={setLandmark} />
+
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flex: 1.2 }}>
+                  <Text style={styles.label}>Town / City *</Text>
+                  <TextInput style={styles.input} placeholder="Kalugumalai" value={city} onChangeText={setCity} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Pincode *</Text>
+                  <TextInput style={styles.input} placeholder="628552" value={pincode} onChangeText={setPincode} keyboardType="number-pad" maxLength={6} />
+                </View>
+              </View>
+
+              <TouchableOpacity style={styles.primaryBtn} onPress={requestOtp} disabled={loading}>
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Get WhatsApp OTP</Text>}
+              </TouchableOpacity>
             </View>
           ) : (
             <View>
-              <Text style={styles.label}>Enter OTP</Text><TextInput style={[styles.input, styles.otpInput]} placeholder="XXXX" value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} />
-              <TouchableOpacity style={styles.primaryBtn} onPress={verifyOtp} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Verify & Proceed</Text>}</TouchableOpacity>
-              <TouchableOpacity style={styles.textBtn} onPress={() => setStep(1)}><Text style={styles.textBtnLabel}>Change Phone Number</Text></TouchableOpacity>
+              <Text style={styles.label}>Enter 6-Digit WhatsApp OTP</Text>
+              <TextInput style={[styles.input, styles.otpInput]} placeholder="XXXXXX" value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} />
+              <TouchableOpacity style={styles.primaryBtn} onPress={verifyOtp} disabled={loading}>
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Verify & Save Details</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.textBtn} onPress={() => setStep(1)}>
+                <Text style={styles.textBtnLabel}>Edit Information</Text>
+              </TouchableOpacity>
             </View>
           )}
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -586,11 +733,7 @@ useEffect(() => {
                 setCurrentUser(freshUser);
                 if (typeof saveUserSession === 'function') await saveUserSession(freshUser);
               }
-            } else if (res.status === 404) {
-              // 🚨 SECURITY CHECK: If the user returns 404 (deleted or missing), log them out safely
-              await clearUserSession();
-              setCurrentUser(null);
-            }
+            } // Kept cached session on status fallback
           } catch (err) {
             console.log('Silent profile refresh failed, using cache.', err);
           }

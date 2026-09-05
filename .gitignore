@@ -1,31 +1,15 @@
-﻿# Dependencies
-node_modules/
-.npm/
-
-# Build outputs & .NET artifacts
+﻿# Build & Binary Artifacts
 bin/
 obj/
 *.user
-*.suo
 .vs/
-dist/
-build/
-
-# Expo & React Native caches
 .expo/
-.expo-shared/
-*.log
-
-# Media uploads (large binary assets)
-**/wwwroot/uploads/*
-!**/wwwroot/uploads/.gitkeep
-
-# Environment & local secrets
-.env
-.env.local
-# Android / iOS binaries
 *.apk
-*.aab
-*.ipa
-*.zip
-*.tar.gz
+
+# Media uploads & local tokens
+NammaKalugumalai.Api/wwwroot/uploads/
+WhatsAppBot/auth_info_baileys/
+WhatsAppBot/node_modules/
+.history/
+AuthCodeExport.txt
+NammaKalugumalai.Client/AuthCodeExport.txt

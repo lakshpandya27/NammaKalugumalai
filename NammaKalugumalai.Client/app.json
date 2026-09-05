@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "Namma Kalugumalai",
     "slug": "namma-kalugumalai",
@@ -16,7 +16,9 @@
       "package": "com.nammakalugumalai.app",
       "permissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.INTERNET"
+        "android.permission.INTERNET",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
       ],
       "usesCleartextTraffic": true
     },
@@ -31,7 +33,23 @@
         }
       ],
       "expo-font",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow Namma Kalugumalai to use your location for delivery auto-fill."
+        }
+      ],
+      "expo-build-properties",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {

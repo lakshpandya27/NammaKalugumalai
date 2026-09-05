@@ -47,4 +47,9 @@ export interface OrderInquiryDto {
   userId: string;
   userName: string;
   userPhone: string;
+  streetAddress?: string;
+  landmark?: string;
+  city?: string;
+  pincode?: string;
+  alternatePhone?: string;
 }
