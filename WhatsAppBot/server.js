@@ -170,7 +170,7 @@ app.post('/send-otp', async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 5001;
+const PORT = process.env.BOT_PORT || 5001;
 app.listen(PORT, () => {
   console.log(`🚀 Gateway API listening on port ${PORT}`);
   startWhatsAppBot();
